@@ -1,0 +1,10 @@
+{
+  "date_gmt": "2020-01-01T12:00:00",
+  "link": "https://www.senate.gov/test-adapter-only",
+  "title": {
+    "rendered": "Adapter contract fixture \u2014 not a congressional statement"
+  },
+  "excerpt": {
+    "rendered": "<p>Test-only HTML &amp; entity handling.</p>"
+  }
+}

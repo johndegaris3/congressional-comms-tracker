@@ -1,16 +1,58 @@
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
-import { dirname,resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import type { Member, Statement } from './types';
-const path=resolve(process.env.DATABASE_PATH || './data/tracker.sqlite'); mkdirSync(dirname(path),{recursive:true});
-const db=new DatabaseSync(path); db.exec(`PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;
-CREATE TABLE IF NOT EXISTS members(id TEXT PRIMARY KEY, payload TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS statements(id TEXT PRIMARY KEY, memberId TEXT NOT NULL REFERENCES members(id), url TEXT NOT NULL UNIQUE, payload TEXT NOT NULL);`);
-export function members():Member[] { return (db.prepare('SELECT payload FROM members').all() as {payload:string}[]).map(r=>JSON.parse(r.payload)); }
-export function statements():Statement[] { return (db.prepare('SELECT payload FROM statements').all() as {payload:string}[]).map(r=>JSON.parse(r.payload)).sort((a,b)=>b.publishedAt.localeCompare(a.publishedAt)); }
-export function saveMember(m:Member) { db.prepare('INSERT INTO members VALUES (?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload').run(m.id,JSON.stringify(m)); }
-export function saveStatement(s:Statement) { return db.prepare('INSERT OR IGNORE INTO statements VALUES (?,?,?,?)').run(s.id,s.memberId,s.url,JSON.stringify(s)).changes; }
-if(!members().length) {
- saveMember({id:'B001319',name:'Katie Britt',party:'Republican',state:'Alabama',district:'Statewide',chamber:'Senate',bio:'U.S. Senator for Alabama. This starter profile accompanies a historical 2024 communication; synchronize Congress.gov to refresh membership information.',image:'https://www.congress.gov/img/member/b001319_200.jpg',url:'https://www.britt.senate.gov/',updatedAt:'2026-11-17'});
- saveStatement({id:'britt-i10-2024',memberId:'B001319',title:'Britt attends event celebrating $550M federal investment in I-10 bridge project',body:'The senator’s office reported her attendance and remarks at a Department of Transportation event celebrating a $550 million grant for the Mobile River Bridge and Bayway project. This is an editorial summary; consult the original release for the full statement.',publishedAt:'2024-07-29',precision:'date',source:'Press release',url:'https://www.britt.senate.gov/news/press-releases/u-s-senator-katie-britt-attends-dot-event-celebrating-550m-federal-investment-in-i-10-mobile-river-bridge-and-bayway-project/',subject:'Infrastructure',verification:'Source checked',provenance:'Official Senate release; title and publication date checked against original on 2026-11-17. Source attribution does not verify policy claims.',retrievedAt:'2026-11-17T00:00:00Z'});
+
+// No filesystem writes at module load: Next imports route modules in parallel at build time.
+const cache = globalThis as typeof globalThis & { trackerDatabases?: Map<string, DatabaseSync> };
+function insertMember(db: DatabaseSync, m: Member) {
+ return db.prepare('INSERT INTO members VALUES (?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload').run(m.id, JSON.stringify(m));
+}
+function insertStatement(db: DatabaseSync, s: Statement) {
+ return db.prepare('INSERT OR IGNORE INTO statements VALUES (?,?,?,?)').run(s.id, s.memberId, s.url, JSON.stringify(s)).changes;
+}
+export function database(): DatabaseSync {
+ const path = resolve(process.env.DATABASE_PATH || './data/tracker.sqlite');
+ cache.trackerDatabases ??= new Map();
+ const existing = cache.trackerDatabases.get(path);
+ if (existing) return existing;
+ mkdirSync(dirname(path), {recursive: true});
+ const db = new DatabaseSync(path);
+ try {
+  // Set the wait BEFORE WAL/schema changes, which also contend for a write lock.
+  db.exec(`PRAGMA busy_timeout=10000; PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;
+   BEGIN IMMEDIATE;
+   CREATE TABLE IF NOT EXISTS members(id TEXT PRIMARY KEY, payload TEXT NOT NULL);
+   CREATE TABLE IF NOT EXISTS statements(id TEXT PRIMARY KEY, memberId TEXT NOT NULL REFERENCES members(id), url TEXT NOT NULL UNIQUE, payload TEXT NOT NULL);
+   CREATE TABLE IF NOT EXISTS app_meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);`);
+  // A new workspace starts empty. Office selection and source configuration are explicit.
+  // Schema initialization never deletes or replaces existing research records.
+  db.exec('COMMIT');
+  cache.trackerDatabases.set(path, db);
+  return db;
+ } catch (error) {
+  try { db.exec('ROLLBACK'); } catch {}
+  db.close();
+  throw error;
+ }
+}
+export function members(): Member[] {
+ return (database().prepare('SELECT payload FROM members').all() as {payload: string}[]).map(r => JSON.parse(r.payload)).sort((a,b) => a.name.localeCompare(b.name));
+}
+export function statements(): Statement[] {
+ return (database().prepare('SELECT payload FROM statements').all() as {payload: string}[]).map(r => JSON.parse(r.payload)).sort((a,b) => b.publishedAt.localeCompare(a.publishedAt));
+}
+export function saveMember(m: Member) { return insertMember(database(), m); }
+export function saveMembers(rows: Member[]) {
+ const db = database(); db.exec('BEGIN IMMEDIATE');
+ try { for (const m of rows) insertMember(db, m); db.exec('COMMIT'); }
+ catch (error) { db.exec('ROLLBACK'); throw error; }
+}
+export function saveStatement(s: Statement) { return insertStatement(database(), s); }
+export function setMetadata(key: string, value: unknown) { database().prepare('INSERT INTO app_meta VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(key, JSON.stringify(value)); }
+export function metadata(key: string) { const row = database().prepare('SELECT value FROM app_meta WHERE key=?').get(key) as {value:string}|undefined; return row ? JSON.parse(row.value) : null; }
+export function snapshot() {
+ const db = database(); db.exec('BEGIN');
+ try { const result = {members: members(), statements: statements(), lastImport: metadata('lastImport')}; db.exec('COMMIT'); return result; }
+ catch (error) { db.exec('ROLLBACK'); throw error; }
 }

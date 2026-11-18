@@ -1,3 +1,3 @@
-export type Member = { id:string; name:string; party:string; state:string; district:string; chamber:string; bio:string; image:string; url:string; updatedAt:string };
+export type Member = { id:string; name:string; party:string; state:string; district:string; chamber:string; bio:string; image:string; url:string; updatedAt:string; provenance?:string };
 export type Statement = { id:string; memberId:string; title:string; body:string; publishedAt:string; precision:'date'|'time'; source:string; url:string; subject:string; verification:string; provenance:string; retrievedAt:string };
-export type Data = { members:Member[]; statements:Statement[] };
+export type Data = { members:Member[]; statements:Statement[]; lastImport?:{at:string; kind:string; message:string}; connections?:{writesEnabled:boolean; congressApiConfigured:boolean; officialRostersAvailable:boolean; pressApiCount:number; rssConfigured:boolean; configurationWarning?:string} };
