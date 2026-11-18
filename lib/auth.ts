@@ -1,0 +1,3 @@
+import { timingSafeEqual } from 'node:crypto';
+export function authorize(req:Request) { const key=process.env.ADMIN_TOKEN; if(!key || key.length<24) throw new Error('Configure ADMIN_TOKEN (at least 24 characters) to enable writes.'); const given=req.headers.get('authorization')?.replace(/^Bearer /,'') || ''; if(given.length!==key.length || !timingSafeEqual(Buffer.from(given),Buffer.from(key))) throw new Error('Unauthorized'); const origin=req.headers.get('origin'); if(origin && origin!==new URL(req.url).origin) throw new Error('Unauthorized origin'); }
+export function failure(e:unknown) { const message=e instanceof Error?e.message:'Request failed'; return Response.json({error:message},{status:message.startsWith('Unauthorized')?401:400}); }

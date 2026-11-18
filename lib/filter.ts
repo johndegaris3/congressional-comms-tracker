@@ -1,0 +1,2 @@
+import type {Statement} from './types';
+export function filterStatements(rows:Statement[],p:URLSearchParams){return rows.filter(s=>(!p.get('member')||s.memberId===p.get('member'))&&(!p.get('source')||s.source===p.get('source'))&&(!p.get('subject')||s.subject===p.get('subject'))&&(!p.get('from')||s.publishedAt.slice(0,10)>=p.get('from')!)&&(!p.get('to')||s.publishedAt.slice(0,10)<=p.get('to')!)&&(!p.get('q')||[s.title,s.body,s.subject].join(' ').toLowerCase().includes(p.get('q')!.toLowerCase())));}
