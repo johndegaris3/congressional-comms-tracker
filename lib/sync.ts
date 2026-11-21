@@ -23,7 +23,7 @@ export function parseSenateRoster(body:string):Member[] {
 export function parseHouseRoster(body:string):Member[] {
  const root=xml(body).MemberData;
  if(!root?.members)throw new Error('Unexpected House roster format');
- const rows=array<any>(root.members.member).map(m=>m['member-info']).filter(m=>m&&/^[A-Z]\d{6}$/.test(text(m.bioguideID))).map(m=>profile(text(m.bioguideID),text(m['official-name'])||text(m.namelist),text(m.party),text(m.state?.['@_postal-code'])||text(m.state?.['state-fullname']),text(m.district),'House',`https://www.congress.gov/member/${m.bioguideID}`,`Official House Clerk roster (${text(root['@_publish-date'])}): ${HOUSE_ROSTER}`));
+ const rows=array<any>(root.members.member).map(m=>m['member-info']).filter(m=>m&&/^[A-Z]\d{6}$/.test(text(m.bioguideID))).map(m=>({...profile(text(m.bioguideID),text(m['official-name'])||text(m.namelist),text(m.party),text(m.state?.['@_postal-code'])||text(m.state?.['state-fullname']),text(m.district),'House',`https://www.congress.gov/member/${m.bioguideID}`,`Official House Clerk roster (${text(root['@_publish-date'])}): ${HOUSE_ROSTER}`),stateName:text(m.state?.['state-fullname'])}));
  if(!rows.length)throw new Error('House roster contained no valid member profiles'); return rows;
 }
 export async function syncRosters(){

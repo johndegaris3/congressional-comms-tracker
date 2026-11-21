@@ -1,34 +1,42 @@
-# Repair verification
+# Automatic discovery verification — November 21, 2026
 
-## Diagnosis
+## Preserved baseline
 
-The original downloadable ZIP omitted `app/api/data/route.ts` because the packaging script excluded all folders named `data`. The same broad ignore rule omitted that route from the initial Git baseline. The running original copy returned 404 for `/api/data`. Separately, running a production build reproduced `database is locked` due to concurrent module-level SQLite initialization.
+The earlier working edition remains at `7d07022` on `fix/reliable-congressional-data`. The overhaul is isolated on `feature/automatic-communications-discovery`. Main remains at `e25b2ec`; no merge was performed.
 
-## Implemented repair
+## Executed browser workflow
 
-- Primary `/api/records` endpoint and compatible `/api/data` alias, tracked in Git and retained in source archives.
-- Lazy SQLite connections, busy timeout before schema changes, atomic initialization, atomic roster imports, existing-record preservation.
-- Complete official House/Senate roster imports without API credentials, optional Congress.gov import, configurable official press API and RSS/Atom adapters.
-- Structured database failures, Retry, connection status, and no misleading empty counts on failed reads.
-- No default office, member or statement. New databases are empty. Office selection requires explicit product configuration. No user-personal context is used for source selection; AGENTS.md records this requirement.
+The application was launched from a fresh isolated SQLite database with no member records, no configured office mappings, and no administrator-token entry.
 
-## Executed checks
+1. Opened the app. The official directories refreshed automatically and supplied 539 profiles. No manual import or upload was performed.
+2. Searched **Aaron Bean**, the first member in the alphabetized directory. Selected his search result.
+3. The application resolved his official office link from the House directory, discovered publication sources, and retrieved 10 real dated publications. The report showed 13 requests and the collection limits. Nothing was seeded into the result feed.
+4. Applied keyword **digital asset**, subject **Economy & taxes**, and source **Press release** together. The feed narrowed to one matching publication.
+5. Opened that publication's detail dialog. Verified its publisher-excerpt label, original URL, source publication timestamp, retrieval timestamp, and non-AI provenance description.
+6. Clicked **Read original source**. The original office publication loaded in the browser. Its title, displayed June 9, 2026 date and introductory text matched the collected record. External-origin approval caused a lengthy browser wait; the page was ultimately inspected successfully.
+7. Searched **Angela D. Alsobrooks**. Her official homepage returned HTTP 403. The application displayed zero retrieved records, the failed URL and HTTP status, and did not fabricate a substitute or claim that she had made no statements. No access-control workaround was attempted.
+8. Returned to Aaron Bean. The app served the stored result with a visible cached-result label.
+9. Searched **Adam B. Schiff**, without any office mapping. Automatic discovery retrieved 12 real publications in three requests using the generic discovery service.
+10. Combined keyword **Medicaid**, subject **Health**, and source **Press release**. The Senate feed narrowed to one record. Inspected the retained navy sidebar/panel visual design and publisher-text labels.
 
-- `npm test`: 13 automated tests pass. Includes lazy initialization, eight simultaneous database initializations, explicit persistence/deduplication/foreign keys, official roster parsing, test-only adapter contract, optional configuration, no preselected office, CSV escaping, combined filters and date ranges.
+No additional feature area was built after the central workflow test. Small final changes preserved selected coverage in the sidebar, kept filters during refresh, supported Enter for a unique search result, and added a name cross-check to House office matching. These passed the final TypeScript/test/build checks. The additional House matching check resolved 438 of 439 profiles in the captured full directory/roster pair, including the tested office; unmatched identities retain an unavailable office result rather than a guessed URL.
+
+## Automated/build checks
+
+- `npm test`: 19 passing tests. Includes persistence, foreign keys/deduplication, concurrency/lazy initialization, packaging routes, official roster fixtures, date precision, missing-date rejection, publisher-text labels, same-office discovery, House identity matching (including mismatched occupants), feed skipping, source restrictions and deterministic topic rules.
 - `npm run typecheck`: passed.
-- `npm run build`: passed after the database repair and after removal of default content.
-- Browser verification used the actual production Next server, not a simulated UI.
-- Before removal of office defaults, UI imports fetched 539 profiles from live official House/Senate rosters and 20 live official API publications. Data persisted across a server restart. That source mapping is no longer a default; the final product requires explicit configuration.
-- Browser checks passed: directory search; party/state filters; member profile; chronological feed; combined member/keyword/source/subject filtering; date exclusion and restoration; statement detail showing source URL, official publication time and retrieval time; duplicate-source rejection from the manual-entry form.
-- Browser CSV download succeeded with a keyword filter. The downloaded CSV contained exactly the matching record with its original source URL, UTC publication time and verification label.
-- A fresh database was opened through the final independent first-run UI: zero records, zero profiles, zero configured press APIs, no member preselected, and guidance to import rosters/configure sources.
+- `npm run build`: passed; `/api/discover`, `/api/records` and the backward-compatible routes appear in the build manifest.
+- `git diff --check`: passed.
 
-## Boundaries and unverified items
+Fixtures are confined to tests. Publisher excerpts in the running application came from live official sources, not the synthetic adapter fixtures.
 
-- Browser access to the external source page was declined. A clicked original-source link opened the expected URL, but the destination page was not successfully inspected in the browser. No workaround was attempted.
-- Successful creation of a new manual record through the browser remains untested; the duplicate-entry rejection was exercised without adding data.
-- Mobile layout and full browser database-failure/Retry recovery have not been verified.
-- Congress.gov key-based import was not exercised because no API key was supplied. Official roster import was exercised.
-- No all-office communications archive, scheduled refresh, social-media collector, or automatic policy-topic classification is claimed. API/RSS collection requires explicit office mappings.
-- Existing research databases are not cleared when removing previous defaults. Earlier downloaded ZIP versions do not change automatically.
-- Changes remain on the feature branch. Main has not been merged.
+## Limitations / not claimed
+
+- This is a tested official-office discovery workflow, not guaranteed complete coverage of every office or everything a member has said. A successful current-member search does not guarantee that the office permits retrieval or uses a supported publication format.
+- Social media, third-party reporting/interviews, committee material and Congressional Record speaker attribution are not searched in this slice.
+- A maximum of 12 publications per retrieval, two news sections and a 45-second collection deadline bound discovery. There is no full backfill or unattended refresh scheduler.
+- No AI summaries or extracted direct-member-quotation objects are generated. The visible text is labeled publisher excerpts; source staff narrative and multi-speaker quotes are not relabeled as the member's exact speech.
+- Date filtering is covered by automated regression tests; date controls were not separately repeated in this overhaul's browser pass.
+- CSV export was retained and extended with text type, but its download was not repeated during this overhaul's browser pass. The earlier branch's verified download is not claimed as a new browser test.
+- Mobile layout, all office CMS templates, production multi-instance behavior and broad Internet-facing security were not tested.
+- Automatic retrieval requires public-source network access. Missing credentials are not disguised by demo results; broader search/platform adapters would require additional operator services and credentials.

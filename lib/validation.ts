@@ -1,3 +1,3 @@
 import { z } from 'zod';
-export const sources = ['Press release','Speech','Interview','Social media','Committee publication','Congressional Record'] as const;
+export const sources = ['Press release','Speech','Interview','Social media','Committee publication','Congressional Record','Official publication'] as const;
 export const statementSchema = z.object({ memberId:z.string().min(1).max(30), title:z.string().trim().min(5).max(400), body:z.string().trim().min(10).max(20000), publishedAt:z.string().refine(v=> /^\d{4}-\d{2}-\d{2}$/.test(v) && !isNaN(Date.parse(v)) && new Date(v).toISOString().slice(0,10)===v || /^\d{4}-\d{2}-\d{2}T.+(?:Z|[+-]\d{2}:\d{2})$/.test(v) && !isNaN(Date.parse(v)), 'Use a valid date or timestamp with timezone'), source:z.enum(sources), url:z.string().url().max(2000).refine(v=>['https:','http:'].includes(new URL(v).protocol),'Use an HTTP(S) source'), subject:z.string().trim().min(2).max(80) });
