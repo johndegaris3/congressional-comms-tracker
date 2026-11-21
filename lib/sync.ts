@@ -17,7 +17,7 @@ function profile(id:string, name:string, affiliation:string, state:string, distr
 export function parseSenateRoster(body:string):Member[] {
  const source=xml(body).contact_information;
  if(!source)throw new Error('Unexpected Senate roster format');
- const rows=array<any>(source.member).filter(m=>/^[A-Z]\d{6}$/.test(text(m.bioguide_id))).map(m=>profile(text(m.bioguide_id),[text(m.first_name),text(m.last_name)].join(' '),text(m.party),text(m.state),'Statewide','Senate',text(m.website)||`https://www.congress.gov/member/${m.bioguide_id}`,`Official Senate roster: ${SENATE_ROSTER}`));
+ const rows=array<any>(source.member).filter(m=>/^[A-Z]\d{6}$/.test(text(m.bioguide_id))).map(m=>profile(text(m.bioguide_id),[text(m.first_name).split(',')[0],text(m.last_name),...text(m.first_name).split(',').slice(1).map(s=>s.trim())].filter(Boolean).join(' '),text(m.party),text(m.state),'Statewide','Senate',text(m.website)||`https://www.congress.gov/member/${m.bioguide_id}`,`Official Senate roster: ${SENATE_ROSTER}`));
  if(!rows.length)throw new Error('Senate roster contained no valid member profiles'); return rows;
 }
 export function parseHouseRoster(body:string):Member[] {

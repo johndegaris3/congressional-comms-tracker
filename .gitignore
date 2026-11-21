@@ -7,3 +7,8 @@ node_modules/
 
 /verification-runtime/
 /verification-failure/
+
+/verification-build/
+
+/.next-dev/
+/verification-release-build/

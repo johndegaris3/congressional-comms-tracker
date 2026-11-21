@@ -4,7 +4,7 @@ import {searchTerms,searchForm,relevantText} from '../lib/subject-search.ts';
 import {senateAssignments,attachLeadership,houseAssignments} from '../lib/member-metadata.ts';
 const member={id:'S001',name:'Test Example',url:'https://example.senate.gov',chamber:'Senate'};
 test('subject search expands only disclosed related terms and uses office GET forms',()=>{
- assert.deepEqual(searchTerms('Iran'),['Iran','iranian','tehran']);
+ assert.deepEqual(searchTerms('Iran'),['iran','iranian','tehran']);
  assert.equal(relevantText('Iranian policy',searchTerms('iran')),true);assert.equal(relevantText('Economic turmoil',['oil']),false);assert.equal(relevantText('Oil prices',['oil']),true);
  assert.equal(searchForm('<form action="/search"><input name="search_api_fulltext"></form>',member.url,'energy'),member.url+'/search?search_api_fulltext=energy');
  assert.equal(searchForm('<form action="https://other.senate.gov/search"><input name="q"></form>',member.url,'oil'),null);
@@ -31,6 +31,6 @@ test('a subject search cannot overwrite the cached recent-feed result set',async
  const base={memberId:'S000001',title:'Test publication',body:'Test parser fixture',publishedAt:'2026-10-27',precision:'date',source:'Official publication',subject:'Other',verification:'Official publication',provenance:'Test fixture only',retrievedAt:new Date().toISOString(),textKind:'publisher_excerpt'};
  db.saveStatement({...base,id:'recent',url:member.url+'/news/recent'});db.saveStatement({...base,id:'archive',url:member.url+'/news/archive',publishedAt:'2025-01-01'});
  const report={memberId:'S000001',status:'complete',startedAt:new Date().toISOString(),finishedAt:new Date().toISOString(),checks:[],retrieved:1,skipped:0,cached:false,scope:'Recent',recordIds:['recent']};
- db.setMetadata('recentDiscovery:S000001',report);db.setMetadata('discovery:S000001',{...report,scope:'Subject',recordIds:['archive']});
+ db.setMetadata('recentDiscovery:v2:S000001',report);db.setMetadata('discovery:S000001',{...report,scope:'Subject',recordIds:['archive']});
  const coverage=await discovery.discoverMember('S000001');assert.equal(coverage.scope,'Recent');assert.deepEqual(discovery.memberResults('S000001',coverage).map(s=>s.id),['recent']);
 });

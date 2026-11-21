@@ -58,3 +58,14 @@ export function snapshot() {
 }
 
 export function discoveryReports() { return (database().prepare("SELECT value FROM app_meta WHERE key LIKE 'discovery:%'").all() as {value:string}[]).map(r=>JSON.parse(r.value)); }
+
+// Re-fetching enriches only the app's own automatic records. Explicit/manual research is preserved.
+export function saveRetrievedStatement(s:Statement){
+ const db=database();const existing=db.prepare('SELECT payload FROM statements WHERE url=?').get(s.url) as {payload:string}|undefined;
+ if(!existing)return insertStatement(db,s);
+ const old=JSON.parse(existing.payload) as Statement;
+ if(old.memberId===s.memberId&&old.id===s.id&&old.provenance.startsWith('Automatically retrieved from')){
+  return db.prepare('UPDATE statements SET payload=? WHERE id=?').run(JSON.stringify({...s,firstRetrievedAt:old.firstRetrievedAt||old.retrievedAt}),old.id).changes;
+ }
+ return 0;
+}

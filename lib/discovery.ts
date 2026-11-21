@@ -1,12 +1,13 @@
+import {articleBody,attachEvidence} from './statement-text';
 import {load} from 'cheerio';
 import {XMLParser} from 'fast-xml-parser';
 import {createHash} from 'node:crypto';
 import {fetchOfficial,officeHost} from './auto-fetch';
 import {officialUrl} from './official-fetch';
-import {members,statements,saveStatement,metadata,setMetadata} from './db';
+import {members,statements,saveRetrievedStatement,metadata,setMetadata} from './db';
 import type {Statement,Member} from './types';
 export type SourceCheck={url:string;kind:string;status:'ok'|'empty'|'failed';found:number;message:string};
-export type Coverage={memberId:string;status:'complete'|'partial'|'failed';startedAt:string;finishedAt:string;checks:SourceCheck[];retrieved:number;skipped:number;cached:boolean;scope:string;recordIds?:string[];lastSuccessfulAt?:string|null};
+export type Coverage={memberId:string;status:'complete'|'partial'|'failed';startedAt:string;finishedAt:string;checks:SourceCheck[];retrieved:number;skipped:number;cached:boolean;scope:string;hasMore?:boolean;page?:number;recordIds?:string[];lastSuccessfulAt?:string|null};
 const clean=(v:string)=>v.replace(/\s+/g,' ').trim();
 const MAX_ARTICLES=12;
 export function publicationDate(value:string):{publishedAt:string;precision:'date'|'time'}|null{
@@ -28,21 +29,19 @@ export function record(member:Member,url:string,title:string,body:string,date:{p
  return {id:createHash('sha256').update(member.id+'|'+url).digest('hex').slice(0,24),memberId:member.id,url,title:clean(title),body:excerpt(body)||'Publication text unavailable. Open the original source.',...date,source:/speech|remarks/i.test(url)?'Speech':/press|release/i.test(url)?'Press release':'Official publication',subject:subjectFor(title,body),verification:'Official publication',textKind:'publisher_excerpt',provenance:`Automatically retrieved from ${url} using ${method}. Publisher text with whitespace normalized; not a verified quotation spoken by the member. Subject assigned by keyword rules, not AI.`,retrievedAt:new Date().toISOString()};
 }
 export function parseArticle(member:Member,url:string,html:string):Statement|null{
- const $=load(html);$('script:not([type="application/ld+json"]),style,nav,footer,header').remove();
- const title=clean($('h1').first().text());if(title.length<8)return null;
+ const $=load(html);$('script:not([type="application/ld+json"]),style,nav,footer').remove();
+ const title=clean($('h1').first().text());if(title.length<8||/^(press releases?|newsroom|search results|media center|majority press releases|minority press releases|press release archive)$/i.test(title))return null;
  let date=publicationDate($('meta[property="article:published_time"]').attr('content')||$('meta[name="date"]').attr('content')||$('time[datetime]').first().attr('datetime')||'');
  if(!date){$('script[type="application/ld+json"]').each((_,el)=>{try{const scan=(o:any):void=>{if(!o||typeof o!=='object')return;if(o.datePublished&&!date)date=publicationDate(String(o.datePublished));for(const v of Object.values(o))if(typeof v==='object')Array.isArray(v)?v.forEach(scan):scan(v);};scan(JSON.parse($(el).text()));}catch{}});}
- if(!date){const selectors=['.evo-create-type','.date','.date-display-single','.published','.press-date','.field--name-created','article .submitted','main time'];for(const sel of selectors){date=publicationDate($(sel).first().text());if(date)break;}}
+ if(!date){const selectors=['.evo-create-type','.date','.date-display-single','.published','.press-date','.field--name-created','article .submitted','main time','.PostHeader__date'];for(const sel of selectors){date=publicationDate($(sel).first().text());if(date)break;}}
  if(!date)return null;
- const bodySelectors=['.evo-press-release__body','.field--name-body','.entry-content','[itemprop="articleBody"]','.press-release-body','.news-body','.article-body','.body-content','article'];
- let body='';for(const sel of bodySelectors){const paragraphs=$(sel).first().find('p').toArray().map(p=>$(p).text()).filter(t=>clean(t).length>45);if(paragraphs.length){body=paragraphs.slice(0,4).join(' ');break;}}
- if(!body)body=$('main p').toArray().map(p=>$(p).text()).filter(t=>clean(t).length>60).slice(0,3).join(' ');
- const result=record(member,url,title,body,date,'official news page');for(const sel of ['.evo-create-type','.date','.date-display-single','.published','.press-date','main time']){const visible=publicationDate($(sel).first().text());if(visible){result.publicationDay=visible.publishedAt.slice(0,10);break;}}return result;
+ const body=articleBody(html);
+ const result=attachEvidence(record(member,url,title,body,date,'official news page'),member,body);for(const sel of ['.evo-create-type','.date','.date-display-single','.published','.press-date','.PostHeader__date','main time']){const visible=publicationDate($(sel).first().text());if(visible){result.publicationDay=visible.publishedAt.slice(0,10);break;}}return result;
 }
 export function articleLinks(html:string,base:string):string[]{
  const $=load(html);const found=new Set<string>();
- $('main a[href],article a[href],.news a[href],.press-releases a[href]').each((_,el)=>{try{const u=officialUrl(new URL($(el).attr('href')!,base).href);u.hash='';if(officeHost(u.href)!==officeHost(base))return;
-  if(/\/(press[-_]?releases?|newsroom|news|media|press|releases?)\/?$/i.test(u.pathname))return;
+ $('a[href]').filter((_,e)=>!$(e).parents('nav,footer').length).each((_,el)=>{try{const u=officialUrl(new URL($(el).attr('href')!,base).href);u.hash='';if(officeHost(u.href)!==officeHost(base))return;
+  if(/\/(press[-_]?releases?|newsroom|news|media|press|releases?|(?:majority|minority)[-_]press[-_]releases?|press-release-archive)\/?$/i.test(u.pathname))return;
   if(/(?:press[-_]?releases?|newsroom|news|media|releases?|press)\//i.test(u.pathname)&&u.pathname.split('/').filter(Boolean).length>=2&&clean($(el).text()).length>18&&!/\.(pdf|jpg|png|mp4)$/i.test(u.pathname)&&u.href!==base)found.add(u.href);
  }catch{}});return [...found];
 }
@@ -53,14 +52,14 @@ function newsSections(html:string,base:string):string[]{
 export function parseFeed(member:Member,body:string,base:string):Statement[]{
  const x=new XMLParser({ignoreAttributes:false,processEntities:false}).parse(body);const raw=x.rss?.channel?.item||x.feed?.entry||[];const rows=Array.isArray(raw)?raw:[raw];const records:Statement[]=[];
  for(const row of rows.slice(0,MAX_ARTICLES)){try{const links=Array.isArray(row.link)?row.link:[row.link];const href=typeof row.link==='string'?row.link:links.find((v:any)=>v&&(!v['@_rel']||v['@_rel']==='alternate'))?.['@_href'];if(!href)continue;const url=officialUrl(new URL(href,base).href);if(officeHost(url.href)!==officeHost(base))continue;
- const date=publicationDate(String(row.pubDate||row.published||row.updated||''));if(!date)continue;
+ const date=publicationDate(String(row.pubDate||row.published||''));if(!date)continue;
  const title=typeof row.title==='string'?row.title:row.title?.['#text'];if(!title)continue;const desc=row.description||row.summary?.['#text']||row.summary||row.content?.['#text']||'';const $=load(typeof desc==='string'?desc:'');records.push(record(member,url.href,load(String(title)).text(),$.text(),date,'advertised official RSS/Atom feed'));
  }catch{}}return records;
 }
 const flights=new Map<string,Promise<Coverage>>();
 export async function discoverMember(id:string,refresh=false):Promise<Coverage>{
  const member=members().find(m=>m.id===id);if(!member)throw Error('Member not found');
- const old=metadata('recentDiscovery:'+id) as Coverage|null;
+ const old=metadata('recentDiscovery:v2:'+id) as Coverage|null;
  if(old&&!refresh&&Date.now()-Date.parse(old.finishedAt)<(old.status==='failed'?60_000:15*60_000))return {...old,cached:true};
  if(flights.has(id))return flights.get(id)!;
  if(flights.size>=3)throw Error('Collection capacity reached; retry shortly');
@@ -82,7 +81,7 @@ async function collect(member:Member):Promise<Coverage>{
     const typesUrl=new URL('wp/v2/types',apiRoot.endsWith('/')?apiRoot:apiRoot+'/').href;const types=await read(typesUrl,'WordPress type discovery');
     if(types){try{const entries=Object.entries(JSON.parse(types.body)).filter(([key,value]:[string,any])=>/press|release|^post$|^news$/.test(key)&&value.rest_base).sort(([a],[b])=>(/press|release/.test(a)?0:1)-(/press|release/.test(b)?0:1)).slice(0,2);
      checks.push({url:types.url,kind:'WordPress type discovery',status:entries.length?'ok':'empty',found:entries.length,message:'Discovered public publication types.'});
-     for(const [key,raw] of entries){if(deadline.aborted)break;const type=raw as any;const url=new URL('wp/v2/'+type.rest_base,apiRoot.endsWith('/')?apiRoot:apiRoot+'/');url.search=new URLSearchParams({per_page:String(MAX_ARTICLES),orderby:'date',order:'desc'}).toString();const doc=await read(url.href,'Official publication API');if(!doc)continue;let n=0;const data=JSON.parse(doc.body);if(Array.isArray(data))for(const item of data){try{const link=officialUrl(String(item.link));if(officeHost(link.href)!==officeHost(home.url))continue;const date=publicationDate(item.date_gmt?item.date_gmt+'Z':item.date||'');if(!date){skipped++;continue;}const title=load(String(item.title?.rendered||'')).text();if(!title){skipped++;continue;}const body=load(String(item.excerpt?.rendered||item.content?.rendered||'')).text();const row=record(member,link.href,title,body,date,'discovered public '+key+' API');if(/^\d{4}-\d{2}-\d{2}T/.test(item.date||''))row.publicationDay=item.date.slice(0,10);collected.set(link.href,row);n++;}catch{skipped++;}}
+     for(const [key,raw] of entries){if(deadline.aborted)break;const type=raw as any;const url=new URL('wp/v2/'+type.rest_base,apiRoot.endsWith('/')?apiRoot:apiRoot+'/');url.search=new URLSearchParams({per_page:String(MAX_ARTICLES),orderby:'date',order:'desc'}).toString();const doc=await read(url.href,'Official publication API');if(!doc)continue;let n=0;const data=JSON.parse(doc.body);if(Array.isArray(data))for(const item of data){try{const link=officialUrl(String(item.link));if(officeHost(link.href)!==officeHost(home.url))continue;const date=publicationDate(item.date_gmt?item.date_gmt+'Z':item.date||'');if(!date){skipped++;continue;}const title=load(String(item.title?.rendered||'')).text();if(!title){skipped++;continue;}const body=articleBody('<article>'+String(item.content?.rendered||item.excerpt?.rendered||'')+'</article>');const row=attachEvidence(record(member,link.href,title,body,date,'discovered public '+key+' API'),member,body);if(/^\d{4}-\d{2}-\d{2}T/.test(item.date||''))row.publicationDay=item.date.slice(0,10);collected.set(link.href,row);n++;}catch{skipped++;}}
       checks.push({url:doc.url,kind:'Official publication API',status:n?'ok':'empty',found:n,message:'Publisher titles, text and original publication dates.'});if(collected.size>=MAX_ARTICLES)break;
      }
     }catch{checks.push({url:types.url,kind:'WordPress API',status:'failed',found:0,message:'Unsupported API response; trying other advertised sources.'});}}
@@ -97,7 +96,7 @@ async function collect(member:Member):Promise<Coverage>{
    for(let i=0;i<links.length&&!deadline.aborted;i+=3){await Promise.all(links.slice(i,i+3).map(async url=>{const doc=await read(url,'Publication page');if(!doc)return;const row=parseArticle(member,doc.url,doc.body);if(row)collected.set(row.url,row);else skipped++;checks.push({url:doc.url,kind:'Publication page',status:row?'ok':'empty',found:row?1:0,message:row?'Dated publication and publisher excerpt retrieved.':'No reliable title/publication date; record skipped.'});}));}
   }
  }catch(e){checks.push({url:member.url,kind:'Discovery',status:'failed',found:0,message:e instanceof Error?e.message:'Discovery unavailable'});}
- for(const row of [...collected.values()].slice(0,MAX_ARTICLES))saveStatement(row);
- const report=coverage();report.lastSuccessfulAt=report.checks.some(c=>c.status==='ok'||c.status==='empty')?report.finishedAt:(metadata('discovery:'+member.id) as Coverage|null)?.lastSuccessfulAt||null;report.recordIds=[...collected.values()].slice(0,MAX_ARTICLES).map(s=>s.id);report.retrieved=Math.min(collected.size,MAX_ARTICLES);setMetadata('recentDiscovery:'+member.id,report);setMetadata('discovery:'+member.id,report);return report;
+ for(const row of [...collected.values()].slice(0,MAX_ARTICLES))saveRetrievedStatement(row);
+ const report=coverage();report.lastSuccessfulAt=report.checks.some(c=>c.status==='ok'||c.status==='empty')?report.finishedAt:(metadata('discovery:'+member.id) as Coverage|null)?.lastSuccessfulAt||null;report.recordIds=[...collected.values()].slice(0,MAX_ARTICLES).map(s=>s.id);report.retrieved=Math.min(collected.size,MAX_ARTICLES);setMetadata('recentDiscovery:v2:'+member.id,report);setMetadata('discovery:'+member.id,report);return report;
 }
 export function memberResults(id:string,coverage?:Coverage){return statements().filter(s=>s.memberId===id&&(!coverage?.recordIds||coverage.recordIds.includes(s.id)));}
