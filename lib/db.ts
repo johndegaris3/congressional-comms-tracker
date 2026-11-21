@@ -56,3 +56,5 @@ export function snapshot() {
  try { const result = {members: members(), statements: statements(), lastImport: metadata('lastImport')}; db.exec('COMMIT'); return result; }
  catch (error) { db.exec('ROLLBACK'); throw error; }
 }
+
+export function discoveryReports() { return (database().prepare("SELECT value FROM app_meta WHERE key LIKE 'discovery:%'").all() as {value:string}[]).map(r=>JSON.parse(r.value)); }

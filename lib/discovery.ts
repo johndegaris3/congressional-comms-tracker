@@ -6,7 +6,7 @@ import {officialUrl} from './official-fetch';
 import {members,statements,saveStatement,metadata,setMetadata} from './db';
 import type {Statement,Member} from './types';
 export type SourceCheck={url:string;kind:string;status:'ok'|'empty'|'failed';found:number;message:string};
-export type Coverage={memberId:string;status:'complete'|'partial'|'failed';startedAt:string;finishedAt:string;checks:SourceCheck[];retrieved:number;skipped:number;cached:boolean;scope:string};
+export type Coverage={memberId:string;status:'complete'|'partial'|'failed';startedAt:string;finishedAt:string;checks:SourceCheck[];retrieved:number;skipped:number;cached:boolean;scope:string;recordIds?:string[];lastSuccessfulAt?:string|null};
 const clean=(v:string)=>v.replace(/\s+/g,' ').trim();
 const MAX_ARTICLES=12;
 export function publicationDate(value:string):{publishedAt:string;precision:'date'|'time'}|null{
@@ -18,13 +18,13 @@ export function publicationDate(value:string):{publishedAt:string;precision:'dat
  // Zone-less ISO timestamps are retained at day precision; never invent a timezone.
  const iso=raw.match(/^(\d{4}-\d{2}-\d{2})T/);return iso?publicationDate(iso[1]):null;
 }
-function excerpt(v:string){return clean(v).slice(0,900).replace(/\s+\S*$/,'');}
+function excerpt(v:string){const text=clean(v);return text.length<=900?text:text.slice(0,900).replace(/\s+\S*$/,'')+'…';}
 export function subjectFor(title:string,body:string):string{
  const value=(title+' '+body).toLowerCase();
  const themes:[string,RegExp][]=[['Health',/\b(health|medicare|medicaid|hospital|prescription|cancer)\b/],['Economy & taxes',/\b(tax|taxes|economy|economic|business|jobs|digital asset)\b/],['Infrastructure',/\b(infrastructure|bridge|transportation|water|broadband)\b/],['Defense & veterans',/\b(defense|military|veterans|army|navy)\b/],['Energy & environment',/\b(energy|climate|environment|electricity)\b/],['Education',/\b(education|schools|students)\b/]];
  return themes.find(([,rule])=>rule.test(value))?.[0]||'Other';
 }
-function record(member:Member,url:string,title:string,body:string,date:{publishedAt:string;precision:'date'|'time'},method:string):Statement{
+export function record(member:Member,url:string,title:string,body:string,date:{publishedAt:string;precision:'date'|'time'},method:string):Statement{
  return {id:createHash('sha256').update(member.id+'|'+url).digest('hex').slice(0,24),memberId:member.id,url,title:clean(title),body:excerpt(body)||'Publication text unavailable. Open the original source.',...date,source:/speech|remarks/i.test(url)?'Speech':/press|release/i.test(url)?'Press release':'Official publication',subject:subjectFor(title,body),verification:'Official publication',textKind:'publisher_excerpt',provenance:`Automatically retrieved from ${url} using ${method}. Publisher text with whitespace normalized; not a verified quotation spoken by the member. Subject assigned by keyword rules, not AI.`,retrievedAt:new Date().toISOString()};
 }
 export function parseArticle(member:Member,url:string,html:string):Statement|null{
@@ -37,7 +37,7 @@ export function parseArticle(member:Member,url:string,html:string):Statement|nul
  const bodySelectors=['.evo-press-release__body','.field--name-body','.entry-content','[itemprop="articleBody"]','.press-release-body','.news-body','.article-body','.body-content','article'];
  let body='';for(const sel of bodySelectors){const paragraphs=$(sel).first().find('p').toArray().map(p=>$(p).text()).filter(t=>clean(t).length>45);if(paragraphs.length){body=paragraphs.slice(0,4).join(' ');break;}}
  if(!body)body=$('main p').toArray().map(p=>$(p).text()).filter(t=>clean(t).length>60).slice(0,3).join(' ');
- return record(member,url,title,body,date,'official news page');
+ const result=record(member,url,title,body,date,'official news page');for(const sel of ['.evo-create-type','.date','.date-display-single','.published','.press-date','main time']){const visible=publicationDate($(sel).first().text());if(visible){result.publicationDay=visible.publishedAt.slice(0,10);break;}}return result;
 }
 export function articleLinks(html:string,base:string):string[]{
  const $=load(html);const found=new Set<string>();
@@ -60,8 +60,8 @@ export function parseFeed(member:Member,body:string,base:string):Statement[]{
 const flights=new Map<string,Promise<Coverage>>();
 export async function discoverMember(id:string,refresh=false):Promise<Coverage>{
  const member=members().find(m=>m.id===id);if(!member)throw Error('Member not found');
- const old=metadata('discovery:'+id) as Coverage|null;
- if(old&&!refresh&&Date.now()-Date.parse(old.finishedAt)<15*60_000)return {...old,cached:true};
+ const old=metadata('recentDiscovery:'+id) as Coverage|null;
+ if(old&&!refresh&&Date.now()-Date.parse(old.finishedAt)<(old.status==='failed'?60_000:15*60_000))return {...old,cached:true};
  if(flights.has(id))return flights.get(id)!;
  if(flights.size>=3)throw Error('Collection capacity reached; retry shortly');
  const promise=collect(member).finally(()=>flights.delete(id));flights.set(id,promise);return promise;
@@ -82,7 +82,7 @@ async function collect(member:Member):Promise<Coverage>{
     const typesUrl=new URL('wp/v2/types',apiRoot.endsWith('/')?apiRoot:apiRoot+'/').href;const types=await read(typesUrl,'WordPress type discovery');
     if(types){try{const entries=Object.entries(JSON.parse(types.body)).filter(([key,value]:[string,any])=>/press|release|^post$|^news$/.test(key)&&value.rest_base).sort(([a],[b])=>(/press|release/.test(a)?0:1)-(/press|release/.test(b)?0:1)).slice(0,2);
      checks.push({url:types.url,kind:'WordPress type discovery',status:entries.length?'ok':'empty',found:entries.length,message:'Discovered public publication types.'});
-     for(const [key,raw] of entries){if(deadline.aborted)break;const type=raw as any;const url=new URL('wp/v2/'+type.rest_base,apiRoot.endsWith('/')?apiRoot:apiRoot+'/');url.search=new URLSearchParams({per_page:String(MAX_ARTICLES),orderby:'date',order:'desc'}).toString();const doc=await read(url.href,'Official publication API');if(!doc)continue;let n=0;const data=JSON.parse(doc.body);if(Array.isArray(data))for(const item of data){try{const link=officialUrl(String(item.link));if(officeHost(link.href)!==officeHost(home.url))continue;const date=publicationDate(item.date_gmt?item.date_gmt+'Z':item.date||'');if(!date){skipped++;continue;}const title=load(String(item.title?.rendered||'')).text();if(!title){skipped++;continue;}const body=load(String(item.excerpt?.rendered||item.content?.rendered||'')).text();collected.set(link.href,record(member,link.href,title,body,date,'discovered public '+key+' API'));n++;}catch{skipped++;}}
+     for(const [key,raw] of entries){if(deadline.aborted)break;const type=raw as any;const url=new URL('wp/v2/'+type.rest_base,apiRoot.endsWith('/')?apiRoot:apiRoot+'/');url.search=new URLSearchParams({per_page:String(MAX_ARTICLES),orderby:'date',order:'desc'}).toString();const doc=await read(url.href,'Official publication API');if(!doc)continue;let n=0;const data=JSON.parse(doc.body);if(Array.isArray(data))for(const item of data){try{const link=officialUrl(String(item.link));if(officeHost(link.href)!==officeHost(home.url))continue;const date=publicationDate(item.date_gmt?item.date_gmt+'Z':item.date||'');if(!date){skipped++;continue;}const title=load(String(item.title?.rendered||'')).text();if(!title){skipped++;continue;}const body=load(String(item.excerpt?.rendered||item.content?.rendered||'')).text();const row=record(member,link.href,title,body,date,'discovered public '+key+' API');if(/^\d{4}-\d{2}-\d{2}T/.test(item.date||''))row.publicationDay=item.date.slice(0,10);collected.set(link.href,row);n++;}catch{skipped++;}}
       checks.push({url:doc.url,kind:'Official publication API',status:n?'ok':'empty',found:n,message:'Publisher titles, text and original publication dates.'});if(collected.size>=MAX_ARTICLES)break;
      }
     }catch{checks.push({url:types.url,kind:'WordPress API',status:'failed',found:0,message:'Unsupported API response; trying other advertised sources.'});}}
@@ -98,6 +98,6 @@ async function collect(member:Member):Promise<Coverage>{
   }
  }catch(e){checks.push({url:member.url,kind:'Discovery',status:'failed',found:0,message:e instanceof Error?e.message:'Discovery unavailable'});}
  for(const row of [...collected.values()].slice(0,MAX_ARTICLES))saveStatement(row);
- const report=coverage();report.retrieved=Math.min(collected.size,MAX_ARTICLES);setMetadata('discovery:'+member.id,report);return report;
+ const report=coverage();report.lastSuccessfulAt=report.checks.some(c=>c.status==='ok'||c.status==='empty')?report.finishedAt:(metadata('discovery:'+member.id) as Coverage|null)?.lastSuccessfulAt||null;report.recordIds=[...collected.values()].slice(0,MAX_ARTICLES).map(s=>s.id);report.retrieved=Math.min(collected.size,MAX_ARTICLES);setMetadata('recentDiscovery:'+member.id,report);setMetadata('discovery:'+member.id,report);return report;
 }
-export function memberResults(id:string){return statements().filter(s=>s.memberId===id);}
+export function memberResults(id:string,coverage?:Coverage){return statements().filter(s=>s.memberId===id&&(!coverage?.recordIds||coverage.recordIds.includes(s.id)));}

@@ -1,64 +1,60 @@
-# Capitol — automatic congressional communications discovery
+# Capitol Signal — Congressional Communications Tracker
 
-Search a member → automatically retrieve accessible official communications → filter results → open original citations.
+Two tabs: **Member Directory** and **Data Sources**. Official roster and office discovery require no user imports, per-office configuration, or API credentials.
 
-## Run
+## Launch
 
-Node.js 24+ is required.
+Use Node.js 24 or newer. Open Terminal in the extracted `congressional-tracker` folder, the folder containing `package.json`:
 
 ```sh
 npm ci
 npm run dev
 ```
 
-Open http://localhost:3000. If occupied, use `npm run dev -- --port 3201` and open http://localhost:3201. Keep the terminal running.
+Open http://localhost:3000 and leave Terminal running. If occupied, run `npm run dev -- --port 3301` and open http://localhost:3301. An ENOENT/package.json error means Terminal is in the wrong folder.
 
-No .env file, API key, administrator token, roster import, uploaded research or individual office-source configuration is required for the main workflow. Internet access to the public official sources is required.
+For a production build, stop the development server first:
+
+```sh
+npm run build
+npm start
+```
+
+Internet access to official congressional websites is required. No `.env` is necessary for the primary workflow. SQLite defaults to `./data/tracker.sqlite`. Set `DATABASE_PATH` to a writable persistent file when deploying; this is a single-server application, not a shared serverless database deployment.
 
 ## Use
 
-1. Wait for the official directory to load automatically. Search **Find any member of Congress** by name, state or chamber.
-2. Select the matching member. The app discovers the official office's supported APIs, advertised feeds and news pages and retrieves dated publications.
-3. Read **Source coverage & retrieval**. It shows actual retrieval time, count, failed/empty sources, skipped records and collection limits. Open **Sources checked** for the individual URLs and outcomes.
-4. Filter the feed by keywords, member, source, subject and publication-date range. Subject tags are keyword categories, not AI analysis.
-5. Open a statement detail or **Original source** to inspect the citation. Publisher text is labeled **Publisher excerpt · not a direct member quotation**. No AI summaries are generated.
-6. Use **Refresh communications** to recheck sources, or use the cached result within 15 minutes. CSV exports retain active filters, provenance and text type.
+1. Wait for official House/Senate rosters, office links, committee assignments and leadership lists to load automatically.
+2. Combine chamber, party, state, committee, committee-leadership and congressional-leadership filters. Name search accepts tokens such as “Adam Schiff” despite a middle initial in the official roster.
+3. Click a headshot. Recent official communications are retrieved on demand, newest first.
+4. Enter a subject and choose **Search sources**. This searches supported public office archives beyond the initial recent feed. Related concepts use a small disclosed vocabulary, not AI. For example, energy searches energy, oil and electricity; Iran searches Iran, Iranian and Tehran.
+5. Filter the retrieved results by publication date. Open **original publication** directly from each feed card.
+6. Read retrieval status and expand **Sources checked**. Data Sources supplements these citations and lists directory-source status and last successful checks.
 
-The directory covers current members in the official rosters, including delegates/resident commissioners where supplied. Existing historical profiles/records are preserved; complete service-term history is not modeled.
+All automatic text is labeled **Publisher excerpt**, with whitespace normalized and truncation indicated. It is not asserted to be a verified spoken quotation. No AI summaries or fabricated statements are generated. Original publisher dates are retained; date-only sources are never assigned invented times/timezones. The feed and date filters use the publisher’s calendar date where supplied, otherwise the stored UTC calendar date; explicit UTC timestamps are retained and available on the date tooltip.
 
-## Coverage boundaries
+## Coverage and services
 
-This first workflow searches official office publications only. It is not a complete archive of everything a member has said. Coverage varies with office source availability and page structure. A blocked/unsupported source produces a visible failure, not invented results or an assertion that the member has been silent. Individual retrievals are limited to 12 publications and two news sections. Social media, third-party interviews, committee publications and Congressional Record attribution are not implemented here.
+Public official sources:
+- Senate XML roster and Senate committee-assignment/leadership pages.
+- House Clerk XML roster/committee assignments; House office directory and leadership page.
+- Each member’s directory-linked office website: discovered WordPress publication APIs, advertised feeds, news pages and supported same-office GET search forms.
+- Congress.gov image URLs for headshots; unavailable images fall back to initials.
 
-Some headshots and narrative biographies may be unavailable. Initials and explicit unavailable text are used instead of invented profiles. Publication dates, original links and retrieval timestamps are retained. Office publication is source attribution, not independent fact-checking of its assertions.
+No paid discovery service or AI credentials are required or enabled. This is bounded official-site retrieval, not general semantic AI search. A future AI query-expansion service would require an operator-configured API key and separate validation; it is deliberately not presented as working functionality here.
 
-## Optional operator settings
+Recent collection: up to 12 publications and two news sections. Subject search: up to three disclosed terms, two publication types, first 30 matches per term/type; generic public-search fallback follows at most 24 dated communication candidates from first result pages. Requests stop after 45 seconds. Newest-first sorting applies to retrieved results, not a promise of an exhaustive archive. Searches are cached for 15 minutes; roster metadata refreshes daily. Source failures are shown explicitly, including blocked websites and unsupported search forms. No results means no usable matches in the stated scope, not that the member said nothing.
 
-Copy `.env.example` to `.env.local` only when overriding defaults:
+Social media, third-party interviews, committee publications and Congressional Record communications are not yet searched. Committee/leadership data is as published by official sources; unavailable metadata does not match role filters. Official rosters may lag real-world changes; the application reports refresh status. Current-roster IDs determine directory visibility while historical stored records are preserved. Narrative biographies and some headshots may be unavailable.
 
-- `DATABASE_PATH`: persistent SQLite file; defaults to `./data/tracker.sqlite`. Do not use ephemeral production storage.
-- `ADMIN_TOKEN`: at least 24 random characters, only for optional manual statements in Source coverage → Advanced research tools. It is not used by automatic collection.
-- `CONGRESS_API_KEY`: optional legacy Congress.gov import; not needed for automatic directory discovery.
+Legacy manual/import/export backend endpoints remain for compatibility, but they are not part of this focused interface. `ADMIN_TOKEN` and `CONGRESS_API_KEY` in `.env.example` are optional legacy operator settings, not prerequisites for the directory/profile workflow. Do not expose secrets with NEXT_PUBLIC variables. See [ARCHITECTURE.md](ARCHITECTURE.md).
 
-Earlier per-office mappings remain supported by legacy administrator endpoints for compatibility, but the main workflow does not read or require those mappings. Do not expose credentials through NEXT_PUBLIC variables.
-
-[ARCHITECTURE.md](ARCHITECTURE.md) documents reusable components, the new data flow, public sources, external-service/credential requirements, security bounds and future coverage needs.
-
-## Validate and build
+## Verify
 
 ```sh
 npm test
 npm run typecheck
 npm run build
-npm start
 ```
 
-Tests use isolated databases and clearly marked test-only fixtures, never fabricated records in the running product. See `VERIFICATION.md` for actual browser tests and remaining limits.
-
-A conventional persistent Node server is required; this is not a static export. Scripts bind to loopback. Protect private research deployments with an identity gateway/VPN. Next.js 14 was retained as requested; review its security/support status before public deployment. SQLite is intended for a single workspace instance. Back up through SQLite facilities or stop every instance before copying database/WAL files together.
-
-## Source versioning
-
-The previous product is preserved on `fix/reliable-congressional-data`. This overhaul is on `feature/automatic-communications-discovery`. Do not merge into main without approval.
-
-`npm run package -- /absolute/path/congressional-tracker-automatic.zip` archives committed HEAD without secrets, runtime databases or dependencies. Commit intended source first. A separate overhaul archive avoids replacing the previous edition.
+Browser acceptance: directory → Senate + Democratic → search Adam Schiff → select headshot → energy/oil/Iran → inspect chronological results, date range and original citations. Repeat House + Republican → Aaron Bean → energy. Also test a nonsense subject, incompatible filters, failed/unsupported sources and Data Sources. Live network outcomes vary; review coverage before drawing conclusions.

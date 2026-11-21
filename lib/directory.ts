@@ -1,3 +1,4 @@
+import {enrichMembers} from './member-metadata';
 import {load} from 'cheerio';
 import {members,saveMembers,metadata,setMetadata} from './db';
 import {parseHouseRoster,parseSenateRoster} from './sync';
@@ -19,7 +20,7 @@ let directoryPromise:Promise<DirectoryStatus>|null=null;
 export type DirectoryStatus={status:'ready'|'partial'|'stale'|'unavailable';checkedAt:string|null;message:string};
 export async function ensureDirectory():Promise<DirectoryStatus>{
  const cached=metadata('directory:status') as DirectoryStatus|null;
- if(cached?.checkedAt&&Date.now()-Date.parse(cached.checkedAt)<(cached.status==='ready'?24*3600_000:60_000)&&members().length)return cached;
+ if(cached?.checkedAt&&Date.now()-Date.parse(cached.checkedAt)<(cached.status==='ready'&&metadata('directory:enrichment')?24*3600_000:60_000)&&members().length)return cached;
  const failure=metadata('directory:failure') as {at:string;message:string}|null;
  if(failure&&Date.now()-Date.parse(failure.at)<60_000)return {status:members().length?'stale':'unavailable',checkedAt:cached?.checkedAt||null,message:failure.message};
  if(directoryPromise)return directoryPromise;
@@ -31,7 +32,7 @@ export async function ensureDirectory():Promise<DirectoryStatus>{
    if(house.status==='fulfilled'){try{const parsed=parseHouseRoster(house.value.body);rows.push(...(directory.status==='fulfilled'?attachHouseWebsites(parsed,directory.value.body):parsed));}catch{failures.push('House roster');}}else failures.push('House roster');
    if(directory.status==='rejected')failures.push('House office links');
    if(!rows.length)throw Error('Both official rosters unavailable');
-   saveMembers(rows);const status:DirectoryStatus={status:failures.length?'partial':'ready',checkedAt:new Date().toISOString(),message:failures.length?`Directory partially refreshed; unavailable: ${failures.join(', ')}. Existing profiles retained.`:'Official House and Senate rosters and office links refreshed automatically.'};
+   const enriched=await enrichMembers(rows,house.status==='fulfilled'?house.value.body:undefined);saveMembers(enriched.rows);setMetadata('directory:enrichment',enriched.reports);const previous=metadata('directory:currentIds') as string[]|null;const retained=members().filter(m=>failures.includes(m.chamber==='Senate'?'Senate roster':'House roster')&&(!previous||previous.includes(m.id))).map(m=>m.id);setMetadata('directory:currentIds',[...new Set([...rows.map(m=>m.id),...retained])]);const status:DirectoryStatus={status:failures.length?'partial':'ready',checkedAt:new Date().toISOString(),message:failures.length?`Directory partially refreshed; unavailable: ${failures.join(', ')}. Existing profiles retained.`:'Official House and Senate rosters and office links refreshed automatically.'};
    setMetadata('directory:status',status);return status;
   }catch(error){console.error('Automatic official directory refresh failed',error);const message='Official directory could not be refreshed. '+(members().length?'Showing cached profiles.':'Please retry shortly; no member information was invented.');setMetadata('directory:failure',{at:new Date().toISOString(),message});return {status:members().length?'stale':'unavailable',checkedAt:cached?.checkedAt||null,message} as DirectoryStatus;}
  })().finally(()=>{directoryPromise=null;});return directoryPromise;
