@@ -7,7 +7,7 @@ import {officialUrl} from './official-fetch';
 import {members,statements,saveRetrievedStatement,metadata,setMetadata} from './db';
 import type {Statement,Member} from './types';
 export type SourceCheck={url:string;kind:string;status:'ok'|'empty'|'failed';found:number;message:string};
-export type Coverage={memberId:string;status:'complete'|'partial'|'failed';startedAt:string;finishedAt:string;checks:SourceCheck[];retrieved:number;skipped:number;cached:boolean;scope:string;hasMore?:boolean;page?:number;recordIds?:string[];lastSuccessfulAt?:string|null};
+export type Coverage={memberId:string;status:'complete'|'partial'|'failed';startedAt:string;finishedAt:string;checks:SourceCheck[];retrieved:number;skipped:number;cached:boolean;scope:string;hasMore?:boolean;page?:number;recordIds?:string[];query?:string;from?:string;to?:string;unreadable?:import('./types').SourceFinding[];lastSuccessfulAt?:string|null};
 const clean=(v:string)=>v.replace(/\s+/g,' ').trim();
 const MAX_ARTICLES=12;
 export function publicationDate(value:string):{publishedAt:string;precision:'date'|'time'}|null{
@@ -30,13 +30,13 @@ export function record(member:Member,url:string,title:string,body:string,date:{p
 }
 export function parseArticle(member:Member,url:string,html:string):Statement|null{
  const $=load(html);$('script:not([type="application/ld+json"]),style,nav,footer').remove();
- const title=clean($('h1').first().text());if(title.length<8||/^(press releases?|newsroom|search results|media center|majority press releases|minority press releases|press release archive)$/i.test(title))return null;
- let date=publicationDate($('meta[property="article:published_time"]').attr('content')||$('meta[name="date"]').attr('content')||$('time[datetime]').first().attr('datetime')||'');
+ const generic=/^(press releases?|newsroom|search results|media center|majority press releases|minority press releases|press release archive)$/i;const title=clean($('.newsie-titler,.ArticleHeader__title').first().text())||$('h1').toArray().map(e=>clean($(e).text())).find(t=>t.length>=8&&!generic.test(t))||'';if(title.length<8||generic.test(title))return null;
+ let date=publicationDate($('meta[property="article:published_time"]').attr('content')||$('meta[name="date"]').attr('content')||$('article > header time[datetime]').first().attr('datetime')||'');
  if(!date){$('script[type="application/ld+json"]').each((_,el)=>{try{const scan=(o:any):void=>{if(!o||typeof o!=='object')return;if(o.datePublished&&!date)date=publicationDate(String(o.datePublished));for(const v of Object.values(o))if(typeof v==='object')Array.isArray(v)?v.forEach(scan):scan(v);};scan(JSON.parse($(el).text()));}catch{}});}
- if(!date){const selectors=['.evo-create-type','.date','.date-display-single','.published','.press-date','.field--name-created','article .submitted','main time','.PostHeader__date'];for(const sel of selectors){date=publicationDate($(sel).first().text());if(date)break;}}
+ if(!date){const selectors=['.evo-create-type','.date','.date-display-single','.published','.press-date','.field--name-created','article .submitted','article > header time','.PostHeader__date','.ArticleHeader__pressDate','.post-tmpl-date time'];for(const sel of selectors){date=publicationDate($(sel).first().text());if(date)break;}}
  if(!date)return null;
  const body=articleBody(html);
- const result=attachEvidence(record(member,url,title,body,date,'official news page'),member,body);for(const sel of ['.evo-create-type','.date','.date-display-single','.published','.press-date','.PostHeader__date','main time']){const visible=publicationDate($(sel).first().text());if(visible){result.publicationDay=visible.publishedAt.slice(0,10);break;}}return result;
+ const result=attachEvidence(record(member,url,title,body,date,'publication page'),member,body);result.publisher=$('meta[property="og:site_name"]').attr('content')||new URL(url).hostname;if(/^press releases?$/i.test(clean($('h1').first().text())))result.source='Press release';if(/interview|in-depth conversation/i.test(body.slice(0,1000))&&!/\/in-the-news\//i.test(new URL(url).pathname))result.source='Interview excerpts (official publication)';if(/\/in-the-news\//i.test(new URL(url).pathname)){result.sourceRole='reporting';result.source='Republished reporting (office-hosted)';result.verification='Attributed by accessed publisher';}for(const sel of ['.evo-create-type','.date','.date-display-single','.published','.press-date','.PostHeader__date','.ArticleHeader__pressDate','.post-tmpl-date time','article > header time']){const visible=publicationDate($(sel).first().text());if(visible){result.publicationDay=visible.publishedAt.slice(0,10);break;}}return result;
 }
 export function articleLinks(html:string,base:string):string[]{
  const $=load(html);const found=new Set<string>();
@@ -45,8 +45,8 @@ export function articleLinks(html:string,base:string):string[]{
   if(/(?:press[-_]?releases?|newsroom|news|media|releases?|press)\//i.test(u.pathname)&&u.pathname.split('/').filter(Boolean).length>=2&&clean($(el).text()).length>18&&!/\.(pdf|jpg|png|mp4)$/i.test(u.pathname)&&u.href!==base)found.add(u.href);
  }catch{}});return [...found];
 }
-function newsSections(html:string,base:string):string[]{
- const $=load(html);const candidates:{url:string;score:number}[]=[];$('a[href]').each((_,el)=>{const text=clean($(el).text());const href=$(el).attr('href')!;if(!/press releases|newsroom|news releases|^news$|^media$/i.test(text))return;try{const u=officialUrl(new URL(href,base).href);if(officeHost(u.href)===officeHost(base)&&!u.search)candidates.push({url:u.href,score:/press releases|news releases/i.test(text)?0:1});}catch{}});
+export function newsSections(html:string,base:string):string[]{
+ const $=load(html);const candidates:{url:string;score:number}[]=[];$('a[href]').each((_,el)=>{const text=clean($(el).text());const href=$(el).attr('href')!;if(!/press releases|newsroom|news releases|^news$|^media$/i.test(text))return;try{const u=officialUrl(new URL(href,base).href);if(officeHost(u.href)===officeHost(base))candidates.push({url:u.href,score:/press releases|news releases/i.test(text)?0:1});}catch{}});
  return [...new Set(candidates.sort((a,b)=>a.score-b.score).map(c=>c.url))].slice(0,2);
 }
 export function parseFeed(member:Member,body:string,base:string):Statement[]{
@@ -59,7 +59,7 @@ export function parseFeed(member:Member,body:string,base:string):Statement[]{
 const flights=new Map<string,Promise<Coverage>>();
 export async function discoverMember(id:string,refresh=false):Promise<Coverage>{
  const member=members().find(m=>m.id===id);if(!member)throw Error('Member not found');
- const old=metadata('recentDiscovery:v2:'+id) as Coverage|null;
+ const old=metadata('recentDiscovery:v3:'+id) as Coverage|null;
  if(old&&!refresh&&Date.now()-Date.parse(old.finishedAt)<(old.status==='failed'?60_000:15*60_000))return {...old,cached:true};
  if(flights.has(id))return flights.get(id)!;
  if(flights.size>=3)throw Error('Collection capacity reached; retry shortly');
@@ -87,7 +87,7 @@ async function collect(member:Member):Promise<Coverage>{
     }catch{checks.push({url:types.url,kind:'WordPress API',status:'failed',found:0,message:'Unsupported API response; trying other advertised sources.'});}}
    }
   }
-  if(collected.size<MAX_ARTICLES)for(const url of feedUrls){const doc=await read(url,'RSS/Atom');if(!doc)continue;const records=parseFeed(member,doc.body,doc.url);for(const row of records)collected.set(row.url,row);checks.push({url:doc.url,kind:'RSS/Atom',status:records.length?'ok':'empty',found:records.length,message:records.length?'Publisher feed entries retrieved.':'Feed supplied no usable dated publications.'});if(collected.size>=MAX_ARTICLES)break;}
+  if(collected.size<MAX_ARTICLES)for(const url of feedUrls){const doc=await read(url,'RSS/Atom');if(!doc)continue;const records=parseFeed(member,doc.body,doc.url);for(const row of records){const article=await read(row.url,'Feed publication text');const complete=article?parseArticle(member,article.url,article.body):null;collected.set(row.url,complete||{...row,evidence:[],fullText:''});}checks.push({url:doc.url,kind:'RSS/Atom',status:records.length?'ok':'empty',found:records.length,message:records.length?'Publisher feed entries retrieved.':'Feed supplied no usable dated publications.'});if(collected.size>=MAX_ARTICLES)break;}
   if(collected.size<MAX_ARTICLES&&!deadline.aborted){
    const pages=[home,...(await Promise.all(newsSections(home.body,home.url).map(u=>read(u,'News index')))).filter((v):v is NonNullable<typeof v>=>Boolean(v))];
    const links=[...new Set(pages.flatMap(p=>articleLinks(p.body,p.url)))].filter(u=>!collected.has(u)).slice(0,MAX_ARTICLES-collected.size);
@@ -97,6 +97,6 @@ async function collect(member:Member):Promise<Coverage>{
   }
  }catch(e){checks.push({url:member.url,kind:'Discovery',status:'failed',found:0,message:e instanceof Error?e.message:'Discovery unavailable'});}
  for(const row of [...collected.values()].slice(0,MAX_ARTICLES))saveRetrievedStatement(row);
- const report=coverage();report.lastSuccessfulAt=report.checks.some(c=>c.status==='ok'||c.status==='empty')?report.finishedAt:(metadata('discovery:'+member.id) as Coverage|null)?.lastSuccessfulAt||null;report.recordIds=[...collected.values()].slice(0,MAX_ARTICLES).map(s=>s.id);report.retrieved=Math.min(collected.size,MAX_ARTICLES);setMetadata('recentDiscovery:v2:'+member.id,report);setMetadata('discovery:'+member.id,report);return report;
+ const report=coverage();report.lastSuccessfulAt=report.checks.some(c=>c.status==='ok'||c.status==='empty')?report.finishedAt:(metadata('discovery:'+member.id) as Coverage|null)?.lastSuccessfulAt||null;report.recordIds=[...collected.values()].slice(0,MAX_ARTICLES).map(s=>s.id);report.retrieved=Math.min(collected.size,MAX_ARTICLES);setMetadata('recentDiscovery:v3:'+member.id,report);setMetadata('discovery:'+member.id,report);return report;
 }
 export function memberResults(id:string,coverage?:Coverage){return statements().filter(s=>s.memberId===id&&(!coverage?.recordIds||coverage.recordIds.includes(s.id)));}

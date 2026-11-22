@@ -1,83 +1,89 @@
 # Capitol Signal — Congressional Communications Tracker
 
-Find a member → search a subject → read attributed words → open the source.
+Select a member → enter a subject and publication range → read attributed words → open supporting evidence.
 
-Two tabs: **Member Directory** and **Data Sources**. No account, imports, office configuration, paid API, or AI key is needed for the core workflow.
+The two main tabs remain **Member Directory** and **Data Sources**. History is a supporting page reached from Data Sources.
+
+## Current readiness and required service
+
+Official office and committee retrieval works without credentials. **Broader cross-site discovery requires an operator Brave Search API key. Without it, subject searches are explicitly incomplete.** A few successful office searches do not establish comprehensive public coverage. No AI/model key is required or used.
+
+The current build has not been approved as a complete public product: live indexed web discovery cannot be verified until an operator key is configured, blocked/unsupported sources still limit coverage, and official portrait identity mapping is not independent authentication of every face. See `VERIFICATION-EVIDENCE-SEARCH.md` and the individual rows in `PORTRAIT-AUDIT.md`.
 
 ## Run locally
 
-Node.js **24+** is required for SQLite. Open Terminal in the extracted `congressional-tracker` folder containing `package.json`:
+Use **Node.js 24+**. Open Terminal in the extracted `congressional-tracker` folder containing `package.json`:
 
 ```sh
 npm ci
 npm run dev
 ```
 
-Open http://localhost:3000. Keep Terminal running. If occupied, run `npm run dev -- --port 3401` and open http://localhost:3401. ENOENT/package.json means Terminal is in the wrong folder.
+Open http://localhost:3000 and keep Terminal running. If the port is occupied, use `npm run dev -- --port 3501` and open http://localhost:3501. An ENOENT/package.json error means Terminal is in the wrong folder.
 
-For production, stop the development server, then:
+Configure broader discovery by copying `.env.example` to `.env.local` and setting the **server-only** `BRAVE_SEARCH_API_KEY`. Obtain a key at https://api-dashboard.search.brave.com/ . Restart the server after configuration. Never put this key in a NEXT_PUBLIC variable or browser field. The application sends one indexed search request per requested batch, then fetches supported candidate publications itself. It never treats snippets as statement evidence.
+
+Brave's published Search plan at verification time is $5 per 1,000 requests, with $5 monthly credits; review the current plan and operator terms before enabling it. No account was created, payment authorized, or service purchased during development. Hosting and bandwidth costs are separate.
+
+For production:
 
 ```sh
 npm run build
 npm start
 ```
 
-The runtime was upgraded to Next.js **15.5.29**, retaining React 18, TypeScript and Tailwind. The previous Next.js 14 version remains on its original Git branch. Internet access to official congressional sites is required.
+Development and production use separate build folders. The maintained runtime is Next.js 15.5.29 with React 18, TypeScript and Tailwind; the earlier versions remain on their preserved Git branches.
 
-## Core workflow
+## Search and readable results
 
-1. Browse automatically refreshed House and Senate rosters. Name search ignores middle initials, punctuation and diacritics and supports common first-name variants. Combine chamber, party, state/territory, committee and leadership filters.
-2. Select a headshot. Recent publications load automatically. If the office is unavailable, enter a subject to try the assigned committee fallback.
-3. Search a subject, such as Alex Padilla → oil or Ann Wagner → housing/mortgage. Searches inspect article bodies beyond the recent feed. Related terms are narrow and disclosed in Data Sources. For example oil expands to petroleum/crude, not general electricity; housing expands to mortgage/homeownership, not House.
-4. Read the text, newest first, with source/date attached. Date filters apply to the retrieved set. **Load more from sources** continues the publisher archive where another page is advertised. A batch can be partial if requests time out or a retrieval limit is reached.
-5. Open the supporting source and, when useful, expand **Publisher attribution** to inspect the context used for attribution. Profile messages are concise; technical requests, outcomes, limits and last successful checks live in Data Sources.
+- The official House and Senate rosters refresh automatically, with alphabetical browsing and combinable filters. No user imports or office-specific setup are required.
+- Enter a subject and publication start/end dates together, then select **Search sources**. Dates remain in the form and participate in retrieval and cache identity. WordPress archives receive inclusive calendar-day bounds; all returned dates are rechecked against publisher metadata. HTML sources are searched and their advertised archives are inspected within the stated limits.
+- Search examines publications beyond the initial recent feed. **Load more from sources** follows advertised continuation pages where supported. A batch is bounded by 65 seconds, two publisher pages per term/type and candidate limits; it is never exhaustive.
+- Successful statement cards show **Published**, **Statement**, **Source**, and **Link to Source**, newest publication day first. A date is a publication date, not an inferred speaking date. Missing publication times remain unavailable.
+- Individual quotations, co-authored statements/letters, and news-reported quotations have distinct labels. Context explains publisher attribution. A chief of staff's statement, a doctor's quotation or an interviewer's turn cannot become the member's words merely because the member is mentioned.
+- Publications lacking readable attributable text are separated under **Other discovered publications — statement text not verified**. They are not counted as readable statement results. Any displayed publisher description is labeled as prose, not a quotation.
+- Repeated exact normalized quotation spans are deduplicated, preferring directly accessed official evidence. Additional supporting coverage remains linked. This does not reliably identify every partly overlapping excerpt of a longer statement.
 
-## What the labels mean
+The extractor is conservative and can omit valid statements. Text is checked as a contiguous span of the retrieved publication after whitespace normalization; that does not authenticate audio or independently fact-check the claim. No generated statements or AI summaries are produced.
 
-- **Exact words attributed to [member]**: a contiguous text span in the retrieved publication, with explicit publisher attribution or a preceding member-statement introduction. Whitespace is normalized. This verifies the text against the publication; it does not independently authenticate audio, establish a speaking date, or fact-check the claim.
-- **Joint statement / letter**: words the publication attributes to a group including the member. They are not labeled as that member's individual quotation.
-- **Publisher description**: retrieved publisher prose relevant to the subject when no safely attributable matching quotation was established. It is neither the member's verified words nor an AI summary.
-
-The conservative rule-based extractor can miss valid quotations. It deliberately prefers a description or omission over guessing a speaker. No generated statements or AI summaries are produced. Publication dates use the publisher's calendar day where supplied. Explicit timezone-bearing publication timestamps are retained; missing times are not invented. Feed-only items with only modification dates are skipped.
-
-## Directory and images
-
-Official sources are the Senate XML roster, House Clerk XML roster, House office directory, and published committee/leadership lists. Full-roster identities are compared separately from sampled photo/citation checks. The official roster itself can lag real-world changes; the app displays its refresh time and preserves cached data during outages.
-
-Official HTTP office links are upgraded to the same HTTPS host; redirects remain restricted to the same office. Committee-role suffixes such as Vice Chairman are stored as roles, not part of the committee name. Delegates and resident commissioners are labeled accordingly.
-
-Photos are retrieved server-side using the member's exact Bioguide ID: Congress.gov first, then the official Bioguide portrait. Images are cached on disk. No image of another identity or generated portrait is substituted. Initials appear if both official sources are unavailable. Cache failures are retried after six hours.
-
-## Coverage and credentials
+## Discovery coverage
 
 Implemented paths:
 
-- Office public WordPress APIs, with body text and two archive pages per term/type per batch.
-- Advertised public GET search forms, following same-source next-page links. Up to two result pages and 36 candidate article fetches per term per batch.
-- Advertised RSS/Atom and linked news pages for recent communications.
-- Assigned committee websites resolved through official chamber directories when office results are blocked or sparse. Up to two committee sites are tried. Committee results require both subject relevance and an attributable quotation involving the selected member; mere mentions are insufficient.
+1. Public office WordPress APIs, advertised RSS/Atom with article-text hydration, linked news archives and public GET search forms. Query-based archive URLs and common congressional CMS article layouts are supported.
+2. Assigned committee sites resolved through official chamber directories when office results are sparse or blocked. An incidental mention alone does not qualify as an attributable committee statement.
+3. Brave Search candidate discovery, when configured, across official sites and a small explicit reputable publisher set in `lib/web-discovery.ts`. Supported news/interview pages are retrieved directly, publication dates checked, and speaker-attributed text extracted. Outbound reporting citations in office articles are also tried independently.
+4. Original social-post links embedded in accessed reporting are preserved. A quotation reported by that outlet remains **reported evidence**, not an independently confirmed original post.
 
-Each subject batch is bounded by a 55-second deadline, per-request limits, a small concurrency cap and at most two retries for transient timeouts. Up to 20 batches can be requested; this is not exhaustive historical coverage. Successful results are retained when another source fails. Search and recent caches are separate and versioned. Automatic stored records can be enriched on re-fetch; explicit/manual research is never overwritten or deleted.
+Some sources block research clients, require authentication, omit reliable dates, or provide only video/PDF material. The app does not bypass challenges, paywalls or access restrictions. PDF/video transcription and comprehensive social-platform or Congressional Record discovery are not enabled. Unsupported publishers are excluded by a server-side source allowlist; do not change it to accept arbitrary user URLs.
 
-There is **no automatic general-news, social-platform, Congressional Record, PDF or video-transcript discovery** in this release. Office-hosted republished news may appear, with its actual accessed source attached. Access restrictions are not bypassed. A blocked office and unsupported committee searches can still leave no usable evidence. Licensed broader search/platform APIs would require appropriate access and possibly usage fees. Optional semantic AI could use a local model or an operator API key, but is not a prerequisite and is not presented as enabled here.
+A source failure never removes successful results from other paths in the same search. Retries/continuation retain successful prior results for the same subject/range. Empty results are distinguished from an incomplete or failed search. Narrow related-term expansion is disclosed and assists relevance; it is not represented as semantic AI or a substitute for a web index.
 
-Analytics, exports, browsing history and saved research are deliberately absent from the user interface. Legacy protected administrator endpoints remain for compatibility, not as required setup.
+## Portraits and audit
 
-## Hosting a small public instance
+Every current roster identity was checked, not just a sample. The final availability audit found 539/539 official images. All final portraits were visually screened in nine contact sheets for obvious errors. `PORTRAIT-AUDIT.md` lists each member, Bioguide identity, image URL and identity basis, and states the remaining verification limits.
 
-Use a single Node.js 24+ service with a persistent writable volume:
+Named House Clerk profile images are preferred for House members. Congress.gov and Bioguide portraits use the exact roster Bioguide ID. Official office fallbacks require a named image or portrait on a matching biography page. The initial unresolved cases—Armstrong, Soto, Gottheimer and Cloud—were repaired through these generic paths. Another person's image, a generated portrait, an unlabelled social preview or a generic logo is never substituted; initials remain the fallback.
+
+Images are signature checked, bounded at 8 MB, cached in `photos-v3` beside the database and rejected when byte-identical to a different current member's cached image. Available images refresh after seven days; failures retry after six hours. A complete identity/source mapping and visual screening is **not independent facial authentication of every member**.
+
+Re-run the availability audit after directory refresh:
 
 ```sh
-DATABASE_PATH=/persistent-data/tracker.sqlite npm start
+DATABASE_PATH=./data/tracker.sqlite node --import tsx scripts/audit-photos.mjs /tmp/portrait-audit.json --refresh
 ```
 
-This keeps the SQLite database, WAL files and the sibling `photos` cache off ephemeral storage. Back up the entire data directory consistently. Do not use a read-only or ephemeral serverless filesystem or multiple replicas sharing this SQLite file.
+## Data Sources and History
 
-Set `PUBLIC_ORIGIN` to the canonical public HTTPS origin when a reverse proxy changes the upstream protocol or host. Put an HTTPS reverse proxy in front of the loopback-bound service. Permit upstream government HTTPS access. Configure a request timeout above 60 seconds, request-size limits and per-client rate limiting at the proxy; application limits are per process, not a distributed abuse-prevention service. Disable public development mode. Keep legacy administrator tokens unset unless those endpoints are deliberately needed. No secret belongs in a NEXT_PUBLIC variable.
+Data Sources contains coverage, configuration state, roster/portrait checks and the latest operational retrieval status. It does not list past searches inline.
 
-No paid retrieval or model service is required. Hosting, persistent disk, backups and outbound bandwidth have operator-dependent costs. This repository does not purchase hosting, configure DNS, expose a public endpoint or provide a load-tested multi-instance deployment. Re-run the dependency audit before deployment and keep the patched runtime current.
+**History** opens `/history` with a clear return link. It records up to 200 searches and opened supporting publications in this browser's local storage. Earlier activity is not reconstructed and history is not synchronized between devices. The server separately caches public-source retrievals and source checks for operation; browser history is not a server research account. Storage denial must not block search or citation navigation.
 
-## Validate
+## Hosting and checks
+
+Use one Node.js 24+ instance with a persistent writable volume for SQLite, WAL files and `photos-v3`. Set `DATABASE_PATH` to an absolute persistent path. Put an HTTPS reverse proxy in front of the loopback-bound service; configure `PUBLIC_ORIGIN`, a request timeout above 70 seconds, body-size limits, per-client rate limiting and backups. Application retrieval limits are per process, not a distributed abuse-prevention system. Do not use an ephemeral/read-only serverless filesystem or multiple replicas sharing this SQLite file.
+
+Existing stored research is preserved. Only automatically retrieved records are enriched on re-fetch; explicit/manual research is not overwritten. Test databases, photographs, credentials and browser history are excluded from source packages.
 
 ```sh
 npm test
@@ -86,4 +92,4 @@ npm run build
 npm audit
 ```
 
-Browser acceptance: Padilla → oil; Wagner → housing/mortgage; another member → uncommon subject; compare quote spans, speaker/group attribution and dates with original sources. Test date filtering, archive continuation, an unmatched subject, a blocked office and committee fallback. Inspect coverage in Data Sources. Sampled verification does not establish success for every office, photo or source type.
+No public deployment, DNS configuration or load test was performed. Analytics, exports, saved research and unrelated expansion remain out of scope.

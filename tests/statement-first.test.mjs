@@ -37,7 +37,7 @@ test('real request pipeline paginates beyond first pages, preserves exact eviden
  globalThis.fetch=async input=>{const u=new URL(String(input));calls.push(u.href);
   if(u.pathname==='/')return new Response('<link rel="https://api.w.org/" href="https://fixture.house.gov/wp-json/">');
   if(u.pathname.endsWith('/types'))return Response.json({press_releases:{rest_base:'press_releases'}});
-  if(u.pathname.endsWith('/press_releases')){const page=Number(u.searchParams.get('page'));const count=page<3?20:5;return Response.json(Array.from({length:count},(_,i)=>({id:page*100+i,link:`https://fixture.house.gov/news/publication-${page}-${i}`,date:'2026-01-02T12:00:00',date_gmt:'2026-01-02T17:00:00',title:{rendered:'Synthetic parser fixture'},content:{rendered:i===0?'<p>The House passed unrelated legislation. No matching subject appears in this publication.</p>':'<p>Congresswoman Test Member released the following statement:</p><p>“Our transport system needs reliable funding and safe bridges for every community.”</p>'}})),{headers:{'x-wp-totalpages':'3'}});}
+  if(u.pathname.endsWith('/press_releases')){const page=Number(u.searchParams.get('page'));const count=page<3?20:5;return Response.json(Array.from({length:count},(_,i)=>({id:page*100+i,link:`https://fixture.house.gov/news/publication-${page}-${i}`,date:'2026-01-02T12:00:00',date_gmt:'2026-01-02T17:00:00',title:{rendered:'Synthetic parser fixture'},content:{rendered:i===0?'<p>The House passed unrelated legislation. No matching subject appears in this publication.</p>':`<p>Congresswoman Test Member released the following statement:</p><p>“Our transport system needs reliable funding and safe bridges for every community. Synthetic publication ${page}-${i}.”</p>`}})),{headers:{'x-wp-totalpages':'3'}});}
   throw Error('Unexpected fixture request '+u.href);
  };
  try{const first=await searchCommunications(member.id,'transport',true,1);assert.equal(first.statements.length,38);assert.equal(first.coverage.hasMore,true);assert.ok(first.statements.every(s=>s.evidence.some(e=>e.kind==='member_quote')));
@@ -68,8 +68,8 @@ test('another speaker’s relevant quote is not repackaged as a publisher descri
 test('photo fallback uses the same official identity and caches a bounded JPEG',async()=>{
  process.env.DATABASE_PATH=join(mkdtempSync(join(tmpdir(),'tracker-photo-')),'test.sqlite');const db=await import('../lib/db.ts');db.saveMember(member);
  const {GET}=await import('../app/api/member-photo/[id]/route.ts');const original=globalThis.fetch;const urls=[];
- globalThis.fetch=async u=>{urls.push(String(u));return String(u).includes('www.congress.gov')?new Response(null,{status:404}):new Response(new Uint8Array([255,216,255,217]),{headers:{'content-type':'image/jpeg'}});};
- try{const r=await GET(new Request('http://localhost/api/member-photo/'+member.id),{params:Promise.resolve({id:member.id})});assert.equal(r.status,200);assert.equal((await r.arrayBuffer()).byteLength,4);assert.ok(urls.includes('https://bioguide.congress.gov/photo/T000001.jpg'));const bad=await GET(new Request('http://localhost/api/member-photo/X999999'),{params:Promise.resolve({id:'X999999'})});assert.equal(bad.status,404);}finally{globalThis.fetch=original;}
+ globalThis.fetch=async u=>{urls.push(String(u));return String(u).includes('www.congress.gov')?new Response(null,{status:404}):new Response(new Uint8Array([255,216,...Array(510).fill(10),255,217]),{headers:{'content-type':'image/jpeg'}});};
+ try{const r=await GET(new Request('http://localhost/api/member-photo/'+member.id),{params:Promise.resolve({id:member.id})});assert.equal(r.status,200);assert.equal((await r.arrayBuffer()).byteLength,514);assert.ok(urls.includes('https://bioguide.congress.gov/photo/T000001.jpg'));const bad=await GET(new Request('http://localhost/api/member-photo/X999999'),{params:Promise.resolve({id:'X999999'})});assert.equal(bad.status,404);}finally{globalThis.fetch=original;}
 });
 
 

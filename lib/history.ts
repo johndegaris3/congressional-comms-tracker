@@ -1,0 +1,4 @@
+export type HistoryEntry={id:string;at:string;kind:'search'|'source';memberId:string;memberName:string;subject?:string;from?:string;to?:string;status?:string;count?:number;url?:string;title?:string};
+const KEY='capitol-signal:history:v1';
+export function readHistory():HistoryEntry[]{if(typeof window==='undefined')return [];try{const value=JSON.parse(localStorage.getItem(KEY)||'[]');return Array.isArray(value)?value.filter(v=>v&&typeof v.at==='string'&&typeof v.memberName==='string'&&['search','source'].includes(v.kind)).slice(0,200):[];}catch{return [];}}
+export function remember(entry:Omit<HistoryEntry,'id'|'at'>){if(typeof window==='undefined')return;try{localStorage.setItem(KEY,JSON.stringify([{...entry,id:crypto.randomUUID(),at:new Date().toISOString()},...readHistory()].slice(0,200)));}catch{/* Private browsing/storage denial must never block retrieval or citation navigation. */}}

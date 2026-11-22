@@ -1,37 +1,23 @@
-# Statement-first architecture
+# Current architecture
 
-The Next.js App Router application retains the navy sidebar, white cards, headshot directory and two tabs. It now uses patched Next.js 15.5.29, React 18, TypeScript, Tailwind and Node.js 24 SQLite. Analytics, exports, saved research and history are outside the interface.
+Next.js App Router serves a client directory/profile interface and Node.js source-retrieval endpoints. SQLite stores member identities, preserved research records and versioned retrieval caches. All source integration and credentials run server-side. New installs contain no fabricated or preselected communications.
 
-## Directory
+## Core flow
 
-`lib/directory.ts` refreshes official Senate/House XML rosters and House office links. It validates source identities, matches House links by state/district/name, and upgrades published HTTP links to the same HTTPS office host. `directory:currentIds` controls current visibility while retaining historical research records. Cached rosters survive upstream failures.
+`/api/records` automatically refreshes official membership, assignments and roles, returns current identities and operational source status. Selection calls `/api/discover`. A subject search includes `from` and `to`; validated publication dates form part of the cache key and publisher API requests. Related terms only assist body-text relevance.
 
-`lib/member-metadata.ts` parses committee membership separately from roles, including Vice Chairman variants. `lib/member-search.ts` normalizes punctuation/diacritics and common first-name variants. Delegates and resident commissioners receive appropriate seat labels.
+`lib/subject-search.ts` independently collects office archive evidence, assigned-committee evidence where needed, and optional Brave-indexed evidence. Office-linked reporting is fetched separately. Individual failures remain in coverage reports without erasing successful source results. Advertised pagination retains per-endpoint/term cursors. Deadlines/candidate caps and missing web credentials make coverage partial rather than a false absence claim.
 
-`/api/member-photo/[id]` accepts only an existing Bioguide ID. It tries the official Congress.gov thumbnail and canonical Bioguide portrait for that same ID, bounds downloaded JPEG size, and caches the image on persistent disk. Missing photographs produce initials. No guessed identity or generated image is used.
+`lib/web-discovery.ts` owns the documented Brave request contract, server-only token header, dated query and explicit publisher allowlist. Search results supply URLs only; article retrieval, publication-date checks, relevance and attribution happen on the accessed page. The live indexed integration remains unverified without an operator key. News pages cannot turn this service into an arbitrary URL proxy, and challenges/blocked responses are not bypassed.
 
-## Retrieval
+`lib/statement-text.ts` retains article paragraphs and conservative, contiguous evidence spans with explicit member attribution, same-speaker quote continuations, speaker-labelled transcript turns or co-author evidence. Staff/doctor/interviewer words and unestablished speaker changes are excluded. `lib/statement-results.ts` removes non-statement items from readable results and deduplicates repeated exact words, retaining additional source citations. Headlines and unavailable text do not count as statement successes. Full article bodies are stripped from API responses; selected evidence and attribution context remain.
 
-A profile selection retrieves recent publications. A subject POST retrieves body-text matches from supported public WordPress APIs or advertised public GET search forms. Recent and query caches are separate and versioned.
+`lib/member-photos.ts` resolves named House Clerk profiles, identity-keyed Congress/Bioguide images and constrained named office biography portraits. It caches bounded signature-checked files and records exact source provenance. `scripts/audit-photos.mjs` traverses every current identity. Availability/source mapping and visual screening are distinct from independent facial authentication.
 
-`lib/subject-search.ts` retains a cursor for each API endpoint/term and HTML source. Each batch inspects two pages, with an explicit continuation button. Exhausted endpoints are skipped on later batches; failed page cursors remain retryable. Whole-word relevance is checked after retrieval, avoiding publisher stemming errors such as housing/House. Narrow concept dictionaries are disclosed; no AI service is invoked.
+## UI and persistence
 
-When office results are blocked or sparse, `lib/committee-sources.ts` resolves assigned committee websites from the official chamber directory. Up to two are ranked by subject using explicit policy-word rules. Committee results must contain relevant attributed words involving the member; incidental mentions alone are excluded. Blocked sources are never bypassed. Independent news/social/government-record discovery is not implied.
+Only Member Directory and Data Sources appear in the main navigation. Profiles focus on readable statements, publication dates, source types, citations and concise coverage messages. Unverified/unreadable candidates are separate. Data Sources shows supporting status and the latest operational check, rather than an inline past-search list.
 
-Each batch has a 55-second deadline, bounded response sizes, four-request article concurrency and at most two transient-timeout retries. A process-wide query concurrency cap and request limits bound work. A public reverse proxy must provide per-client abuse controls; this is not a distributed rate-limit service.
+`/history` is a supporting page using browser-local storage for searches and opened citations, with a return link to Data Sources. It is not a shared server browsing-history endpoint. Server retrieval caches and operational source reports are separately retained. No secrets are exposed through client configuration.
 
-## Statement evidence
-
-`lib/statement-text.ts` extracts complete paragraph text from supported article containers, omitting navigation and forms. Conservative rules distinguish explicit individual-speaker attribution, group attribution involving the member, and reproduced co-authored letter regions. A mention or letter-recipient identity is insufficient. Another speaker's relevant quote is not relabeled as publisher description.
-
-Each evidence item stores the exact contiguous text span, offsets into normalized full text, attribution context and kind. Group words remain joint, and publisher descriptions remain descriptions. Source links and publisher dates stay on every result. Matching a published quotation is not audio authentication or a speaking-date assertion. The extractor can miss unsupported wording rather than invent attribution.
-
-SQLite stores retrieved full text and evidence. The browser receives only display evidence, not redundant full documents. Re-fetches enrich only the app's own automatic records, preserving first retrieval time and explicit/manual research. Directory responses no longer download every stored publication.
-
-Profiles prioritize readable text and citations, with concise coverage messages. Data Sources contains actual checks, errors, request URLs, pagination scope and last successful check. It is a supporting status view, not a browsing-history or research-management product.
-
-## Operations
-
-Node.js 24+, a persistent single-instance data volume, upstream HTTPS access, and an HTTPS reverse proxy with suitable timeouts and rate limits are required for public hosting. `PUBLIC_ORIGIN` supports canonical-origin validation behind a reverse proxy. Discovery request bodies are bounded and malformed/cross-origin requests are rejected. No provider API key or paid model is required. Optional broader discovery would need licensed search/platform access; optional semantic AI is not implemented.
-
-The original version remains on its earlier feature branch. Runtime databases, downloaded photos, verification builds and credentials are excluded from committed source packages. See README.md and the current verification report for tested scope and limits.
+Automatically retrieved records may be enriched; explicit existing research is preserved. A new branch preserves the prior version. Production requires Node 24+, one persistent SQLite/photo volume, HTTPS proxy, appropriate request/rate limits and backups. Broader web discovery additionally requires `BRAVE_SEARCH_API_KEY`; AI is not a prerequisite.

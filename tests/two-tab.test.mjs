@@ -31,6 +31,6 @@ test('a subject search cannot overwrite the cached recent-feed result set',async
  const base={memberId:'S000001',title:'Test publication',body:'Test parser fixture',publishedAt:'2026-10-27',precision:'date',source:'Official publication',subject:'Other',verification:'Official publication',provenance:'Test fixture only',retrievedAt:new Date().toISOString(),textKind:'publisher_excerpt'};
  db.saveStatement({...base,id:'recent',url:member.url+'/news/recent'});db.saveStatement({...base,id:'archive',url:member.url+'/news/archive',publishedAt:'2025-01-01'});
  const report={memberId:'S000001',status:'complete',startedAt:new Date().toISOString(),finishedAt:new Date().toISOString(),checks:[],retrieved:1,skipped:0,cached:false,scope:'Recent',recordIds:['recent']};
- db.setMetadata('recentDiscovery:v2:S000001',report);db.setMetadata('discovery:S000001',{...report,scope:'Subject',recordIds:['archive']});
+ db.setMetadata('recentDiscovery:v3:S000001',report);db.setMetadata('discovery:S000001',{...report,scope:'Subject',recordIds:['archive']});
  const coverage=await discovery.discoverMember('S000001');assert.equal(coverage.scope,'Recent');assert.deepEqual(discovery.memberResults('S000001',coverage).map(s=>s.id),['recent']);
 });

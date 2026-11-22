@@ -10,7 +10,7 @@ export function termsFor(query:string):string[]{
 export function relevant(text:string,terms:string[]){return terms.some(term=>new RegExp('\\b'+escape(term)+'\\b','i').test(text));}
 export function articleBody(html:string):string{
  const $=load(html);$('script,style,nav,footer,form,.related-posts,.related-content,.share-buttons').remove();
- for(const selector of ['.evo-press-release__body','.field--name-body','.elementor-widget-theme-post-content','.entry-content','[itemprop="articleBody"]','.press-release-body','.news-body','.article-body','.body-content','article','main']){
+ for(const selector of ['.bodycopy','.ArticleBody .RawHTML','.ArticleBody','.article__content','.story-body','.story-content','.RichTextStoryBody','[data-component="text-block"]','.evo-press-release__body','.field--name-body','.elementor-widget-theme-post-content','.entry-content','[itemprop="articleBody"]','.press-release-body','.news-body','.article-body','.body-content','article','main']){
   const el=$(selector).first();if(!el.length)continue;
   const paragraphs=el.find('p,blockquote>p,li').toArray().filter(e=>!$(e).parents('nav,footer,form').length).map(e=>cleanText($(e).text())).filter(s=>s.length>15);
   if(paragraphs.join(' ').length>80)return paragraphs.join('\n\n').slice(0,80000);
@@ -27,20 +27,31 @@ export function extractEvidence(member:Member,fullText:string):Evidence[]{
   const startsQuote=/^[“"]/.test(paragraph);
   if(!startsQuote){
    const before=paragraph.split(/[“"]/)[0];
-   if(before.trim()){lead=before;statementOwner=person.test(before)&&before.search(person)<before.search(/\b(released|issued|provided)\b/i)&&/\b(released|issued|provided)\b.{0,65}\bstatement\b/i.test(before)&&!/(?:Senators|Representatives|lawmakers|colleagues)\b/i.test(before);}
+   if(before.trim()){lead=before;
+    const actor=before.replace(/^[A-Z][A-Z .,'\-]{2,65}\s*[—–]\s*/,'').replace(/^Today,?\s*/i,'');
+    const at=actor.search(person);const prefix=at<0?'':actor.slice(0,at).replace(/U\.S\.|\b(?:Senator|Representative|Congressman|Congresswoman|Sen|Rep|Dr)\.?/g,'').trim();
+    const namedActor=at>=0&&at<100&&(!prefix||prefix.split(/\s+/).every(t=>/^[A-Z][a-zA-Z.’'\-]*$/.test(t)));
+    statementOwner=namedActor&&actor.search(person)<actor.search(/\b(released|issued|provided)\b/i)&&/\b(released|issued|provided)\b.{0,65}\bstatement\b/i.test(actor)&&!/(?:Senators|Representatives|lawmakers|colleagues)\b/i.test(actor);
+   }
   }
-  const regex=/[“"]([^“”"]{35,4500})(?:[”"]|$)/g;let match:RegExpExecArray|null;
+  const regex=/[“"]([^“”"]{35,4500})(?:[”"]|$)/g;let match:RegExpExecArray|null;let paragraphOwner=false;
   while((match=regex.exec(paragraph))){
    const text=match[1];if(!text.trim()||/\[\s*…\s*\]|\[\.\.\.\]/.test(text))continue;
    const begin=match.index+1;const after=paragraph.slice(begin+text.length+1).split(/[“"]/)[0].slice(0,200);
    const before=paragraph.slice(0,match.index).slice(-400);
-   const following=after.match(/^[\s,.;:—–-]*(said|wrote|added|stated|continued|concluded|noted|explained)\b([\s\S]*)/i);
-   const preceding=before.match(/([\s\S]{0,300})\b(said|stated|wrote|added|continued|concluded|noted)\s*[:,—–-]?\s*$/i);
+   const following=after.match(/^[\s,.;:—–-]*(said|wrote|added|stated|continued|concluded|noted|explained|told|posted|tweeted|responded)\b([\s\S]*)/i);
+   const preceding=before.match(/([\s\S]{0,300})\b(said|stated|wrote|added|continued|concluded|noted|posted|tweeted|responded)(?:\s+on\s+(?:X|Twitter|Facebook|social media))?\s*[:,—–-]?\s*$/i);
    const rawAttribution=following?following[2]:preceding?preceding[1]:'';
    const sentences=rawAttribution.replace(/\b(?:U\.S\.|Sen\.|Rep\.|[A-Z]\.)/g,'').split(/[.!?;\n]/);
    const attribution=(following?sentences[0]:sentences.at(-1))||'';
    const joint=/\b(lawmakers|senators|members|delegation)\b/i.test(attribution)&&(person.test(attribution)||groupIntroduction(intro)||groupIntroduction(lead));
-   const own=attribution?person.test(attribution)&&!joint:statementOwner;
+   const verbs='said|stated|wrote|added|continued|concluded|noted|stressed|argued|explained|warned|posted|tweeted|responded|highlighted|emphasized|recalled|described|advocated|forecasted';
+   const introduced=new RegExp('\\b'+escape(family)+'\\b\\s+(?:also\\s+)?(?:'+verbs+')\\b[^“”"]{0,240}:\\s*$','i').test(before);
+   const nameIndex=attribution.search(person);const namePrefix=nameIndex<0?'':attribution.slice(0,nameIndex).replace(/\b(?:U\.S\.|Senator|Representative|Congressman|Congresswoman|Sen\.?|Rep\.?|Dr\.?|the)\b/gi,'').trim();
+   const namedFollowing=nameIndex>=0&&nameIndex<75&&(!namePrefix||namePrefix.split(/\s+/).every(t=>/^[A-Z][a-zA-Z.’'\-]*$/.test(t)));
+   const namedPreceding=person.test(attribution)&&new RegExp('\\b'+escape(family)+'\\b(?:\\s*\\([^)]{0,30}\\))?\\s*$','i').test(attribution);
+   const own:boolean=attribution?(following?namedFollowing:namedPreceding)&&!joint:(statementOwner||introduced||paragraphOwner&&/\b(?:said|wrote|added|continued|stated|noted)\b[^“”"]{0,100}[.!:]\s*$/.test(before)&&person.test(before));
+   if(attribution)paragraphOwner=own;
    // An explicit different speaker always wins over the publication's member identity.
    if(!joint&&!own)continue;
    const start=offset+begin;const end=start+text.length;
@@ -59,6 +70,14 @@ export function extractEvidence(member:Member,fullText:string):Evidence[]{
    if(inLetter&&paragraph.length>=35&&paragraph.length<=4500)evidence.push({kind:'joint_statement',text:paragraph,attribution:`Joint letter involving ${member.name}, reproduced by the publisher`,context:cleanText(intro).slice(0,2000),start:at,end:at+paragraph.length});
    at+=paragraph.length+2;
   }
+ }
+ // Speaker-labelled interview transcripts: never carry a speaker through another named turn.
+ let transcriptOffset=0;let transcriptOwner=false;
+ for(const paragraph of paragraphs){
+  const label=paragraph.match(/^(?:SEN(?:ATOR)?\.?|REP(?:RESENTATIVE)?\.?|CONGRESS(?:MAN|WOMAN))?\s*([A-Z][A-Z .’'\-]{2,55}):\s*/);
+  if(label)transcriptOwner=person.test(label[1]);
+  if(label&&transcriptOwner){const text=paragraph.slice(label[0].length);if(text.length>=35){const start=transcriptOffset+label[0].length;evidence.push({kind:'member_quote',text,attribution:`Speaker-labelled transcript attributed to ${member.name} by the publisher`,context:paragraph,start,end:start+text.length});}}
+  transcriptOffset+=paragraph.length+2;
  }
  return evidence.filter((e,i,all)=>all.findIndex(x=>x.text.replace(/[^\p{L}\p{N}]+/gu,' ').trim().toLowerCase()===e.text.replace(/[^\p{L}\p{N}]+/gu,' ').trim().toLowerCase())===i).slice(0,16);
 }

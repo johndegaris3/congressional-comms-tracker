@@ -12,3 +12,7 @@ node_modules/
 
 /.next-dev/
 /verification-release-build/
+
+verification-evidence-build/
+
+verification-final-build/
