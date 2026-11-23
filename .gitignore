@@ -16,3 +16,6 @@ node_modules/
 verification-evidence-build/
 
 verification-final-build/
+
+/.next-design/
+/verification-design-build/
