@@ -63,3 +63,30 @@ The image audit covered the 539 identities in the official directory's last succ
 - Public deployment, concurrency/load, backup restoration and a mobile/accessibility matrix were not tested. Production needs Node 24+, persistent SQLite/photo storage, HTTPS proxy, request/rate limits and backups. Search history is browser-local; server operational retrieval caches are separately retained.
 
 No analytics, exports, saved-research UI or unrelated features were added. Existing research records and prior source archives remain preserved.
+
+## Resumed verification — November 23, 2026
+
+Inspected branch `feature/date-aware-evidence-search`, commit `677939d`, recent history and the working tree before editing. The sole pre-existing change was Next.js's generated `next-env.d.ts` reference to `.next-dev`; it was preserved and excluded from this commit. Port 3000 was still the old multi-tab app, port 3501 returned 404. Restarted the prior verified production build at 3504 and built the continuation repair separately for port 3505, without replacing older servers or stored research.
+
+A further implementation gap was found: HTML archive/search pages could expose more article URLs than a batch's 24/36-candidate allowance. Excess candidates were omitted from the next batch even when pagination advanced. Continuation now carries those URLs, preserves unvisited cursors, and retries interrupted publisher search pages. Search-cache version was advanced so older incomplete batches do not hide the repair. No member-specific rules or publications were inserted. `.env.example` now makes the broader-discovery key dependency explicit at the top.
+
+New isolated request-pipeline regression tests cover 25 archive candidates and 37 search candidates, retrieving every URL exactly once over two batches, plus an HTTP 503 search-page failure followed by successful continuation. All 53 tests passed. The optimized production build and its type checks passed.
+
+Fresh live official-roster comparison completed at 2026-11-23 05:38 UTC: Senate 100, House 439; directory 539, zero duplicate IDs, zero missing IDs and zero extras. This supersedes the earlier timed-out comparison attempt. Rechecked all 539 current cached portrait files through the photo resolver: all available. This resumed check used still-valid image caches; it was not 539 fresh remote downloads or a repeat independent facial audit. The prior complete source mapping and nine-sheet visual screening remain documented in `PORTRAIT-AUDIT.md`; independent face authentication remains uncompleted.
+
+Resumed actual browser tests on the restored production build used October 23–November 23, 2026:
+
+- Padilla → Iran: three readable publications (November 19, November 18, November 4), newest first. Comparing source URLs to the initial 12-item feed again confirmed November 4 was additional. Opened the November 19 original and matched displayed text and date to publisher content.
+- Massie → Iran: one November 9 publication. Opened its supporting publication and checked the two displayed quotations, explicit speaker attribution and date.
+- Murphy → Iran: one October 29 office-published interview/event excerpt. Opened the original; both displayed spans matched the publisher, whose introduction identifies Murphy and the interviewer. Publication date was retained without inventing a speaking time.
+- Murphy recent feed: November 6 discharge statement retained three member paragraphs. Doctor quotation was excluded.
+- Padilla → Iran restricted to November 4: exactly the November 4 publication. Reversed date inputs disabled submission while retaining the previously applied result range.
+- Massie → zygomorphic zeppelins: zero readable results with an incomplete-search caveat, not an assertion that no statements exist.
+- Alsobrooks recent feed: failed retrieval, no readable statements; expanded Data Sources check showed HTTP 403 and no successful check. Access restrictions were not bypassed.
+- Data Sources → History → Back to Data Sources worked; recent member/date searches, failures and clicked original links appeared on the separate browser-local History page. Only the two existing main navigation entries remained.
+
+The patched production build at port 3505 was also exercised for Massie → Iran with the same date range, followed by Load more from sources. Successful statement text remained visible during continuation. The full candidate-overflow counts above were verified by isolated request-pipeline tests, not inferred from the browser or injected into product records.
+
+No Brave key was present in the environment or project environment files. No AI credential is required. Live broader indexed news/interview/social evidence discovery remains unverified and blocked on operator configuration of `BRAVE_SEARCH_API_KEY`; billing/quotas are controlled by that provider. No subscription or purchase was made. The tested official-source cases and continuation repair do not establish complete source coverage or public-product readiness.
+
+The continuation browser test exposed one additional labeling defect: History recorded only the new batch's count (zero) although the feed correctly retained one readable publication. New History entries now record the cumulative feed count and identify continuation batches; supporting coverage labels its count as batch-specific. Historical entries are preserved rather than rewritten. Rebuilt and tested the final production release at http://localhost:3506: Massie → Iran → Load more retained one statement, and History displayed “1 readable publications retained through continuation batch 2.” The separate return link worked. The final 53-test run and optimized build passed after this UI correction. The generated `next-env.d.ts` was restored to its initial `.next-dev` working-change value and is intentionally not included in the commit.

@@ -69,3 +69,28 @@ test('advertised HTML office archives continue beyond the first two pages and pr
  try{const first=await searchCommunications(member.id,'Iran',true,1,{from:'2026-10-21',to:'2026-11-21'});assert.equal(first.statements.length,2);assert.equal(first.coverage.hasMore,true);const second=await searchCommunications(member.id,'Iran',true,2,{from:'2026-10-21',to:'2026-11-21'});assert.equal(second.statements.length,1);assert.equal(second.coverage.hasMore,false);assert.equal(second.coverage.status,'partial');assert.ok(second.coverage.checks.some(c=>c.kind==='Broader web discovery'&&c.status==='failed'));assert.ok(calls.some(u=>u.includes('page=3')));
  }finally{globalThis.fetch=original;}
 });
+
+test('candidate limits retain every unfetched archive and search publication for continuation',async()=>{
+ process.env.DATABASE_PATH=join(mkdtempSync(join(tmpdir(),'tracker-candidate-queue-')),'fixture.sqlite');
+ const db=await import('../lib/db.ts');db.saveMember(member);const {searchCommunications}=await import('../lib/subject-search.ts');const original=globalThis.fetch;
+ for(const [mode,total,firstCount] of [['archive',25,24],['search',37,36]]){
+  const calls=[];
+  globalThis.fetch=async input=>{const u=new URL(String(input));calls.push(u.href);
+   if(u.pathname==='/')return new Response(mode==='archive'?'<a href="/news/archive">Press Releases</a>':'<form action="/search"><input name="q"></form>');
+   if(u.pathname==='/news/archive'||u.pathname==='/search')return new Response(Array.from({length:total},(_,i)=>`<a href="/news/${mode}-publication-${i}">Synthetic ${mode} publication number ${i}</a>`).join(''));
+   if(u.pathname.startsWith('/news/'+mode+'-publication-'))return new Response(`<meta name="date" content="2026-11-09"><h1>Synthetic ${mode} publication</h1><article><p>“The ${mode} subject requires oversight and this is synthetic evidence number ${u.pathname.split('-').at(-1)}.” said Senator Test Example.</p></article>`);
+   throw Error('Unexpected fixture URL '+u.href);
+  };
+  try{const first=await searchCommunications(member.id,mode,true,1);assert.equal(first.statements.length,firstCount);assert.equal(first.coverage.hasMore,true);
+   const second=await searchCommunications(member.id,mode,true,2);assert.equal(second.statements.length,1);assert.equal(second.coverage.hasMore,false);
+   assert.equal(new Set([...first.statements,...second.statements].map(s=>s.url)).size,total);
+   assert.equal(calls.filter(u=>u.includes('-publication-')).length,total,'Previously fetched candidates must not be redundantly downloaded');
+  }finally{globalThis.fetch=original;}
+ }
+});
+
+test('an interrupted publisher search cursor is retried rather than silently exhausted',async()=>{
+ process.env.DATABASE_PATH=join(mkdtempSync(join(tmpdir(),'tracker-search-retry-')),'fixture.sqlite');const db=await import('../lib/db.ts');db.saveMember(member);const {searchCommunications}=await import('../lib/subject-search.ts');const original=globalThis.fetch;let attempts=0;
+ globalThis.fetch=async input=>{const u=new URL(String(input));if(u.pathname==='/')return new Response('<form action="/search"><input name="q"></form>');if(u.pathname==='/search'){if(++attempts===1)return new Response('Synthetic unavailable source',{status:503});return new Response('<a href="/news/recovery-publication">Synthetic publication recovered after failed search</a>');}if(u.pathname==='/news/recovery-publication')return new Response('<meta name="date" content="2026-11-09"><h1>Synthetic recovered publication</h1><article><p>“Recovery requires retaining unfinished searches rather than declaring coverage complete.” said Senator Test Example.</p></article>');throw Error('Unexpected fixture '+u.href);};
+ try{const first=await searchCommunications(member.id,'recovery',true,1);assert.equal(first.statements.length,0);assert.equal(first.coverage.hasMore,true);assert.ok(first.coverage.checks.some(c=>c.status==='failed'&&c.message==='HTTP 503'));const second=await searchCommunications(member.id,'recovery',true,2);assert.equal(second.statements.length,1);assert.equal(second.coverage.hasMore,false);assert.equal(attempts,2);}finally{globalThis.fetch=original;}
+});
