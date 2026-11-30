@@ -10,6 +10,12 @@ Official office and committee retrieval works without credentials. **Broader cro
 
 The current build has not been approved as a complete public product: live indexed web discovery cannot be verified until an operator key is configured, blocked/unsupported sources still limit coverage, and official portrait identity mapping is not independent authentication of every face. See `VERIFICATION-EVIDENCE-SEARCH.md` and the individual rows in `PORTRAIT-AUDIT.md`.
 
+## Directory data sources
+
+Set the server-only `API_DATA_GOV_KEY` in `.env` and restart Next.js. Congress.gov supplies current membership, Bioguide identifiers, names, party, chamber, state, district, official portrait URLs, office URLs and available current leadership. The key is sent in an `X-Api-Key` header, never a URL. The initial refresh uses three list requests plus one detail request per member, with up to eight concurrent detail requests. Details are cached by the API update timestamp. Complete pagination and unique identities are validated before updating the current member list; stored communications are preserved.
+
+Congress.gov's member API does not supply committee assignments or comprehensive chamber/party leadership. Official House Clerk and Senate publications supplement those fields. The existing House/Senate roster files provide membership only when Congress.gov fails or returns an incomplete roster. The House file also supplies committee metadata when Congress.gov succeeds. Source failures remain visible in Data Sources. Existing official-photo fallbacks remain available for missing or inaccessible API portraits.
+
 ## Run locally
 
 Use **Node.js 24+**. Open Terminal in the extracted `congressional-tracker` folder containing `package.json`:

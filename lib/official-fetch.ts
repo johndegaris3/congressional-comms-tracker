@@ -1,3 +1,4 @@
+import { apiDataGovKey } from './api-data-gov';
 const MAX_BYTES = 5_000_000;
 export function officialUrl(value:string): URL {
  const u = new URL(value);
@@ -6,7 +7,9 @@ export function officialUrl(value:string): URL {
 }
 export async function officialFetch(value:string): Promise<string> {
  const u = officialUrl(value);
- const response = await fetch(u, {signal:AbortSignal.timeout(15000), redirect:'error', cache:'no-store', headers:{Accept:'application/json, application/xml, text/xml, application/rss+xml'}});
+ const headers:Record<string,string>={Accept:'application/json, application/xml, text/xml, application/rss+xml'};
+ if(u.hostname==='api.congress.gov')headers['X-Api-Key']=apiDataGovKey();
+ const response = await fetch(u, {signal:AbortSignal.timeout(15000), redirect:'error', cache:'no-store', headers});
  if(!response.ok) throw new Error(`Official source returned HTTP ${response.status}`);
  if(Number(response.headers.get('content-length')) > MAX_BYTES) { await response.body?.cancel(); throw new Error('Official source response too large'); }
  const reader=response.body?.getReader(); if(!reader) throw new Error('Official source returned an empty response');

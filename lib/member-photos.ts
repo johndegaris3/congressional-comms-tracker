@@ -6,7 +6,7 @@ import {load} from 'cheerio';
 import {fetchOfficial,officeHost} from './auto-fetch';
 import type {Member} from './types';
 export type PhotoStatus={id:string;name:string;status:'available'|'unavailable';url?:string;reference:string;checkedAt:string;hash?:string;contentType?:string;identityBasis:string;attempts:{url:string;outcome:string}[]};
-const key=(id:string)=>'photo:v3:'+id;
+const key=(id:string)=>'photo:v4:'+id;
 const flights=new Map<string,Promise<{bytes:Uint8Array;status:PhotoStatus}|null>>();
 const normalize=(s:string)=>s.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
 export function namesMember(value:string,member:Member){const tokens=normalize(member.name).split(' ').filter(t=>t.length>1&&!/^(jr|sr|ii|iii|iv)$/.test(t));const text=' '+normalize(value)+' ';return Boolean(tokens.length>1&&text.includes(' '+tokens[0]+' ')&&text.includes(' '+tokens.at(-1)+' '));}
@@ -35,6 +35,7 @@ export async function memberPhoto(member:Member,refresh=false){
    const other=photoStatuses().find(p=>p.id!==member.id&&p.hash===hash);if(other){status.attempts.push({url,outcome:'Rejected: same image bytes as a different current member ('+other.name+')'});return null;}
    await mkdir(dirname(file),{recursive:true});await writeFile(file,bytes);Object.assign(status,{status:'available',url,hash,contentType:type,identityBasis:basis});status.attempts.push({url,outcome:'Image fetched and signature checked'});setMetadata(key(member.id),status);return {bytes:new Uint8Array(bytes),status};
   }catch(e){status.attempts.push({url,outcome:e instanceof Error?e.message:'Image unavailable'});return null;}}
+  if(member.image&&/^https:\/\/www\.congress\.gov\/img\/member\/[^/?#]+\.(?:jpg|jpeg|png)$/i.test(member.image)){const result=await tryImage(member.image,'Official Congress.gov API depiction mapped to this member’s Bioguide ID.');if(result)return result;}
   if(member.chamber==='House')try{const page=await fetchOfficial('https://clerk.house.gov/members/'+member.id);for(const url of officePortraits(page.body,page.url,member)){const result=await tryImage(url,'Named portrait on the official House Clerk profile for the same current Bioguide ID. This is source identity mapping, not independent facial identification.');if(result){status.reference=page.url;setMetadata(key(member.id),status);return result;}}}catch(e){status.attempts.push({url:'https://clerk.house.gov/members/'+member.id,outcome:e instanceof Error?e.message:'Clerk profile unavailable'});}
   for(const url of [`https://www.congress.gov/img/member/${member.id.toLowerCase()}_200.jpg`,`https://bioguide.congress.gov/photo/${member.id}.jpg`]){const result=await tryImage(url,'Official portrait URL keyed to the current roster Bioguide identity. This is source identity mapping, not independent facial identification.');if(result)return result;}
   // Only inspect advertised biography pages and explicitly named same-office images. Never guess a portrait URL or use an unlabelled social preview.

@@ -32,15 +32,8 @@ export async function syncRosters(){
  const rows=[...parseSenateRoster(senate),...parseHouseRoster(house)]; saveMembers(rows); return rows.length;
 }
 export async function syncMembers(){
- if(!process.env.CONGRESS_API_KEY)throw new Error('Congress.gov key missing. Use Import official rosters, which does not need an API key.');
- const rows:Member[]=[];
- for(let offset=0;offset<1000;offset+=250){
-  const u=new URL('https://api.congress.gov/v3/member');u.search=new URLSearchParams({api_key:process.env.CONGRESS_API_KEY,format:'json',currentMember:'true',limit:'250',offset:String(offset)}).toString();
-  const data=JSON.parse(await officialFetch(u.toString()));if(!Array.isArray(data.members))throw new Error('Unexpected Congress.gov response');
-  for(const m of data.members){const item=profile(m.bioguideId,m.name,m.partyName||'Unavailable',m.state||'Unavailable',m.district===undefined?'Statewide':String(m.district),m.terms?.item?.at(-1)?.chamber||'Unavailable',`https://www.congress.gov/member/${m.bioguideId}`,'Congress.gov current-member API');item.image=m.depiction?.imageUrl||''; rows.push(item);}
-  if(data.members.length<250)break;
- }
- if(!rows.length)throw new Error('Congress.gov returned no members');saveMembers(rows);return rows.length;
+ const {retrieveCongressMembers}=await import('./congress-directory');
+ const result=await retrieveCongressMembers();saveMembers(result.rows);return result.rows.length;
 }
 export function normalizePressArticle(item:any, memberId:string, feedUrl:string, subject='Uncategorized') {
  const link=officialUrl(text(item.link));const feed=officialUrl(feedUrl);
