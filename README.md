@@ -27,9 +27,20 @@ npm run dev
 
 Open http://localhost:3000 and keep Terminal running. If the port is occupied, use `npm run dev -- --port 3501` and open http://localhost:3501. An ENOENT/package.json error means Terminal is in the wrong folder.
 
-Configure broader discovery by copying `.env.example` to `.env.local` and setting the **server-only** `BRAVE_SEARCH_API_KEY`. Obtain a key at https://api-dashboard.search.brave.com/ . Restart the server after configuration. Never put this key in a NEXT_PUBLIC variable or browser field. The application sends one indexed search request per requested batch, then fetches supported candidate publications itself. It never treats snippets as statement evidence.
+### API keys
 
-Brave's published Search plan at verification time is $5 per 1,000 requests, with $5 monthly credits; review the current plan and operator terms before enabling it. No account was created, payment authorized, or service purchased during development. Hosting and bandwidth costs are separate.
+For a new checkout, run `cp .env.example .env`. If you already have `.env`, edit it rather than overwriting your keys.
+
+1. Get a **free api.data.gov API key** at [api.data.gov/signup](https://api.data.gov/signup/). Complete the signup form and follow the provider's delivery/verification instructions.
+2. Put it after `API_DATA_GOV_KEY=` in `.env`. This enables Congress.gov as the primary directory source. If it is unavailable, the app tries the official roster backups.
+3. **Brave is optional.** Leave `BRAVE_SEARCH_API_KEY=` empty to use office/committee retrieval alone. For broader indexed web discovery, obtain an operator key at [Brave Search API](https://api-dashboard.search.brave.com/) and configure it server-side. Review the provider's current plan, pricing and limits before enabling it; its costs are separate from api.data.gov.
+4. Restart the server after changing keys. Never use `NEXT_PUBLIC_` for credentials, paste keys into browser fields, or commit `.env`. `.env.local` can override `.env`; use one file for each key to avoid ambiguity.
+
+The application never treats web-search snippets as statement evidence. No AI/model key is required.
+
+### Known limitations
+
+Statement extraction and speaker attribution are incomplete: valid statements can be missed, and displayed evidence still needs source review. Broader web discovery is **not active in the current setup** because Brave is unconfigured; the integration is optional and implemented, but has not been verified live. Office/committee retrieval remains available and is not exhaustive. Some sources block retrieval or omit reliable dates; missing text is not a successful statement result.
 
 For production:
 
@@ -42,7 +53,7 @@ Development and production use separate build folders. The maintained runtime is
 
 ## Search and readable results
 
-- The official House and Senate rosters refresh automatically, with alphabetical browsing and combinable filters. No user imports or office-specific setup are required.
+- The Congress.gov directory refreshes automatically, with official House/Senate roster backups, with alphabetical browsing and combinable filters. No user imports or office-specific setup are required.
 - Enter a subject and publication start/end dates together, then select **Search sources**. Dates remain in the form and participate in retrieval and cache identity. WordPress archives receive inclusive calendar-day bounds; all returned dates are rechecked against publisher metadata. HTML sources are searched and their advertised archives are inspected within the stated limits.
 - Search examines publications beyond the initial recent feed. **Load more from sources** follows advertised continuation pages where supported and retains discovered article URLs deferred by batch limits. Interrupted search-page cursors remain retryable. A batch is bounded by 65 seconds, two publisher pages per term/type and candidate limits; it is never exhaustive.
 - Successful statement cards show **Published**, **Statement**, **Source**, and **Link to Source**, newest publication day first. A date is a publication date, not an inferred speaking date. Missing publication times remain unavailable.
@@ -67,9 +78,7 @@ A source failure never removes successful results from other paths in the same s
 
 ## Portraits and audit
 
-Every current roster identity was checked, not just a sample. The final availability audit found 539/539 official images. All final portraits were visually screened in nine contact sheets for obvious errors. `PORTRAIT-AUDIT.md` lists each member, Bioguide identity, image URL and identity basis, and states the remaining verification limits.
-
-Named House Clerk profile images are preferred for House members. Congress.gov and Bioguide portraits use the exact roster Bioguide ID. Official office fallbacks require a named image or portrait on a matching biography page. The initial unresolved cases—Armstrong, Soto, Gottheimer and Cloud—were repaired through these generic paths. Another person's image, a generated portrait, an unlabelled social preview or a generic logo is never substituted; initials remain the fallback.
+`PORTRAIT-AUDIT.md` records an earlier roster/image audit and its verification limits; it is not a guarantee of current availability. The latest Congress.gov integration prioritizes its official `depiction.imageUrl` keyed to the member's Bioguide ID. Missing or inaccessible portraits use the existing named House Clerk, Bioguide or official-office fallbacks. Alan Armstrong's portrait remained unavailable in the latest browser check; initials are shown. Another person's image, a generated portrait, an unlabelled social preview or a generic logo is never substituted.
 
 Images are signature checked, bounded at 8 MB, cached in `photos-v3` beside the database and rejected when byte-identical to a different current member's cached image. Available images refresh after seven days; failures retry after six hours. A complete identity/source mapping and visual screening is **not independent facial authentication of every member**.
 

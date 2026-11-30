@@ -20,3 +20,5 @@ verification-final-build/
 
 /.next-design/
 /verification-design-build/
+
+.DS_Store
