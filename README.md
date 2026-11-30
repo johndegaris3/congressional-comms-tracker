@@ -25,7 +25,7 @@ npm ci
 npm run dev
 ```
 
-Open http://localhost:3000 and keep Terminal running. If the port is occupied, use `npm run dev -- --port 3501` and open http://localhost:3501. An ENOENT/package.json error means Terminal is in the wrong folder.
+Open http://localhost:3000 and keep Terminal running. Both `localhost` and `127.0.0.1` work on the same port. The development launcher uses file polling to avoid macOS watcher-limit errors and missing photo routes. The first uncached directory retrieval displays a loading explanation; portraits load separately and fall back to a neutral person icon if retrieval fails. If the port is occupied, use `npm run dev -- --port 3501` and open http://localhost:3501. An ENOENT/package.json error means Terminal is in the wrong folder.
 
 ### API keys
 
@@ -78,7 +78,7 @@ A source failure never removes successful results from other paths in the same s
 
 ## Portraits and audit
 
-`PORTRAIT-AUDIT.md` records an earlier roster/image audit and its verification limits; it is not a guarantee of current availability. The latest Congress.gov integration prioritizes its official `depiction.imageUrl` keyed to the member's Bioguide ID. Missing or inaccessible portraits use the existing named House Clerk, Bioguide or official-office fallbacks. Alan Armstrong's portrait remained unavailable in the latest browser check; initials are shown. Another person's image, a generated portrait, an unlabelled social preview or a generic logo is never substituted.
+`PORTRAIT-AUDIT.md` records an earlier roster/image audit and its verification limits; it is not a guarantee of current availability. The latest Congress.gov integration prioritizes its official `depiction.imageUrl` keyed to the member's Bioguide ID. Missing or inaccessible portraits use the existing named House Clerk, Bioguide or official-office fallbacks. Alan Armstrong's portrait remained unavailable in the latest browser check; a neutral person icon is shown. Another person's image, a generated portrait, an unlabelled social preview or a generic logo is never substituted.
 
 Images are signature checked, bounded at 8 MB, cached in `photos-v3` beside the database and rejected when byte-identical to a different current member's cached image. Available images refresh after seven days; failures retry after six hours. A complete identity/source mapping and visual screening is **not independent facial authentication of every member**.
 

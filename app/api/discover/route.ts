@@ -1,3 +1,4 @@
+import {collectionOriginAllowed} from '@/lib/request-origin';
 import {extractEvidence} from '@/lib/statement-text';
 import {validateRange} from '@/lib/date-range';
 import {readableResults} from '@/lib/statement-results';
@@ -8,7 +9,7 @@ import {discoverMember,memberResults} from '@/lib/discovery';
 export const runtime='nodejs';export const dynamic='force-dynamic';export const maxDuration=90;
 const recent=new Map<string,number[]>();
 export async function POST(req:Request){
- const origin=req.headers.get('origin');if(origin&&origin!==(process.env.PUBLIC_ORIGIN||new URL(req.url).origin))return Response.json({error:'Cross-origin collection is not allowed'},{status:403});
+ if(!collectionOriginAllowed(req))return Response.json({error:'Cross-origin collection is not allowed'},{status:403});
  try{const {memberId,refresh,query,page=1,from,to}=await readJsonBody(req);if(typeof memberId!=='string'||!/^[A-Z]\d{6}$/.test(memberId))return Response.json({error:'Select a valid congressional member'},{status:400});
  let range;try{range=validateRange(from,to);}catch(e){return Response.json({error:e instanceof Error?e.message:'Invalid publication dates'},{status:400});}
  if(query!==undefined&&(typeof query!=='string'||query.trim().length>120))return Response.json({error:'Subject must be at most 120 characters'},{status:400});

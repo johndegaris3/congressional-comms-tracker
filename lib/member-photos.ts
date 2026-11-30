@@ -6,7 +6,8 @@ import {load} from 'cheerio';
 import {fetchOfficial,officeHost} from './auto-fetch';
 import type {Member} from './types';
 export type PhotoStatus={id:string;name:string;status:'available'|'unavailable';url?:string;reference:string;checkedAt:string;hash?:string;contentType?:string;identityBasis:string;attempts:{url:string;outcome:string}[]};
-const key=(id:string)=>'photo:v4:'+id;
+export const photoMetadataKey=(id:string)=>'photo:v4:'+id;
+const key=photoMetadataKey;
 const flights=new Map<string,Promise<{bytes:Uint8Array;status:PhotoStatus}|null>>();
 const normalize=(s:string)=>s.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
 export function namesMember(value:string,member:Member){const tokens=normalize(member.name).split(' ').filter(t=>t.length>1&&!/^(jr|sr|ii|iii|iv)$/.test(t));const text=' '+normalize(value)+' ';return Boolean(tokens.length>1&&text.includes(' '+tokens[0]+' ')&&text.includes(' '+tokens.at(-1)+' '));}
