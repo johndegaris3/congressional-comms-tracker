@@ -13,7 +13,7 @@ Feature branch: `feature/date-aware-evidence-search`. Prior version preserved on
 5. Advertised query-based archive links were discarded, hiding Massie's publications behind a failed search index. Those links and their next pages are now followed with independent cursors. Previously inspected article URLs are not repeatedly fetched for every related term in the same batch. Known continuation/deadline limits are reported as incomplete.
 6. Readable cards use Published, Statement, Source and Link to Source. Publisher prose/unavailable text is separated and not counted as a statement. Exact normalized duplicate spans retain additional citations. Joint words and news-reported words have distinct labels; original social links do not imply the post was accessed.
 7. Data Sources no longer displays a list of past searches inline. Its History button opens a separate browser-local page with two main navigation links and a clear return path.
-8. Portrait retrieval now prefers named House Clerk profiles, with exact-identity Congress/Bioguide and constrained official biography fallbacks. The all-member audit and initial four repairs are documented individually in `PORTRAIT-AUDIT.md`.
+8. Portrait retrieval now prefers named House Clerk profiles, with exact-identity Congress/Bioguide and constrained official biography fallbacks. The all-member audit and initial four repairs are documented individually in [PORTRAIT-AUDIT.md](PORTRAIT-AUDIT.md).
 
 ## Actual browser interactions
 
@@ -72,7 +72,7 @@ A further implementation gap was found: HTML archive/search pages could expose m
 
 New isolated request-pipeline regression tests cover 25 archive candidates and 37 search candidates, retrieving every URL exactly once over two batches, plus an HTTP 503 search-page failure followed by successful continuation. All 53 tests passed. The optimized production build and its type checks passed.
 
-Fresh live official-roster comparison completed at 2026-11-23 05:38 UTC: Senate 100, House 439; directory 539, zero duplicate IDs, zero missing IDs and zero extras. This supersedes the earlier timed-out comparison attempt. Rechecked all 539 current cached portrait files through the photo resolver: all available. This resumed check used still-valid image caches; it was not 539 fresh remote downloads or a repeat independent facial audit. The prior complete source mapping and nine-sheet visual screening remain documented in `PORTRAIT-AUDIT.md`; independent face authentication remains uncompleted.
+Fresh live official-roster comparison completed at 2026-11-23 05:38 UTC: Senate 100, House 439; directory 539, zero duplicate IDs, zero missing IDs and zero extras. This supersedes the earlier timed-out comparison attempt. Rechecked all 539 current cached portrait files through the photo resolver: all available. This resumed check used still-valid image caches; it was not 539 fresh remote downloads or a repeat independent facial audit. The prior complete source mapping and nine-sheet visual screening remain documented in [PORTRAIT-AUDIT.md](PORTRAIT-AUDIT.md); independent face authentication remains uncompleted.
 
 Resumed actual browser tests on the restored production build used October 23–November 23, 2026:
 

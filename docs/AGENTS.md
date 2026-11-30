@@ -1,4 +1,4 @@
-# Congressional Communications Tracker project rules
+# Capitol Signal project rules
 
 This is an independent product. Do not use the user's biography, employment history, relationships, home state, interests, prior conversations, or other personal context to choose data sources, default content, prioritization, design, or product behavior unless the user explicitly directs it for this project.
 
