@@ -9,6 +9,7 @@ import {validateRange,inRange,archiveDates,type DateRange} from './date-range';
 import {discoverWeb,fetchEvidence,evidenceUrl,isCongressional,linkedReporting,originalPostLinks} from './web-discovery';
 import {readableResults} from './statement-results';
 import {committeeSources} from './committee-sources';
+import {archiveCandidates,PRESS_ARCHIVE} from './congress-press';
 import type {Statement,Member} from './types';
 export const searchTerms=termsFor;
 export const relevantText=relevant;
@@ -28,7 +29,7 @@ const flights=new Map<string,Promise<Report>>();
 export async function searchCommunications(id:string,query:string,refresh=false,page=1,range:DateRange={}):Promise<Report>{
  range=validateRange(range.from,range.to);
  const member=members().find(m=>m.id===id);if(!member)throw Error('Member unavailable');
- const queryKey='subject:v18:'+id+':'+(process.env.BRAVE_SEARCH_API_KEY?'web-on:':'web-off:')+createHash('sha256').update(JSON.stringify([query.trim().toLowerCase(),range.from||'',range.to||''])).digest('hex');const key=queryKey+':'+page;
+ const queryKey='subject:v21:'+id+':'+(process.env.BRAVE_SEARCH_API_KEY?'web-on:':'web-off:')+createHash('sha256').update(JSON.stringify([query.trim().toLowerCase(),range.from||'',range.to||''])).digest('hex');const key=queryKey+':'+page;
  const old=metadata(key) as Report|null;if(old&&!refresh&&Date.now()-Date.parse(old.coverage.finishedAt)<(old.coverage.status==='failed'?60000:900000))return {...old,coverage:{...old.coverage,cached:true}};
  if(flights.has(key))return flights.get(key)!;if(flights.size>=4)throw Error('Source retrieval is busy; retry shortly');
  const run=collect(member,query,queryKey,page,range).finally(()=>flights.delete(key));flights.set(key,run);const report=await run;setMetadata(key,report);setMetadata('discovery:'+id,report.coverage);return report;
@@ -142,6 +143,17 @@ async function collect(member:Member,query:string,queryKey:string,page:number,ra
    if(role==='reporting'){row.source=row.source==='Republished reporting (office-hosted)'?row.source:/transcript|interview/i.test(row.title)?'Interview / transcript':'News-reported quotation';row.verification='Attributed by accessed publisher';row.originalUrls=originalPostLinks(doc.body);row.provenance=`Automatically retrieved from ${doc.url}. Words reported by the accessed publisher; original social posts are not independently confirmed unless separately retrieved.`;}
    const kept=accept(row,role);checks.push({url:doc.url,kind:role==='reporting'?'Reporting evidence':'Indexed official evidence',status:'ok',found:kept?1:0,message:kept?'Publication date, relevant exact text and speaker attribution checked against accessed page.':'No in-range attributable matching statement established.'});
   }catch(e){checks.push({url,kind:'Reporting evidence',status:'failed',found:0,message:e instanceof Error?e.message:'Publication unavailable'});unavailable.set(url,{url,title:'Discovered publication',reason:'Retrieval failed; no statement text verified.'});}
+ }
+ // Congress Press archive first: full text of the member's office press releases, collected daily.
+ // Same relevance, date and attribution rules as every other source. Live office search below still
+ // runs to catch anything published since the archive's last daily update.
+ if(page===1&&!deadline.aborted){
+  try{const {rows,months}=await archiveCandidates(member,range,25_000);let found=0;
+   for(const row of rows)if(!results.has(row.url)&&accept(row,'office'))found++;
+   const pending=months.filter(m=>m.status==='pending').length,failed=months.filter(m=>m.status==='failed');
+   checks.push({url:PRESS_ARCHIVE,kind:'Press release archive',status:failed.length===months.length?'failed':rows.length?'ok':'empty',found,message:`Congress Press archive: ${rows.length} of this member's releases checked across ${months.length-pending-failed.length} month(s) (${months.at(-1)?.month} to ${months[0]?.month}); ${found} matched.${pending?` ${pending} month(s) still downloading and will be included in later searches.`:''}${failed.length?` Unavailable: ${failed.map(f=>f.month).join(', ')}.`:''}`});
+   if(pending)limited=true;
+  }catch(e){checks.push({url:PRESS_ARCHIVE,kind:'Press release archive',status:'failed',found:0,message:e instanceof Error?e.message:'Archive unavailable'});}
  }
  try{await website(member.url,'office');}catch(e){checks.push({url:member.url,kind:'Office archive',status:'failed',found:0,message:e instanceof Error?e.message:'Unavailable'});}
  // A blocked office does not end the search. Committee URLs are resolved from the official chamber directory and current assignments.
