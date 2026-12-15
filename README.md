@@ -13,6 +13,10 @@ Capitol Signal helps policy researchers, journalists, legislative staff, and ana
 
 The two main tabs are **Member Directory** and **Data Sources**. Capitol Signal is a research prototype with incomplete source coverage and statement extraction; see [Known limitations](#known-limitations).
 
+## How it was built
+
+Built by John DeGaris with AI coding assistants (Claude and Codex). I defined the requirements, made the product and sourcing decisions, and tested every change.
+
 ## Tech stack
 
 Next.js 15.5.29 (App Router), React 18 with hooks, TypeScript, and Tailwind CSS provide the responsive interface. Node.js 24+ runs server-side retrieval and native SQLite persistence. Congress.gov supplies the primary directory; official chamber and office publications support metadata and communications retrieval. Brave Search is an optional discovery integration. No AI/model key is required or used.
