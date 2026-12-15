@@ -45,6 +45,7 @@ Congress.gov's member API does not supply committee assignments or comprehensive
 
 Implemented paths:
 
+0. **Press release archive (searched first).** Full-text press releases from members' official websites, from the [Congress Press](https://github.com/dwillis/congress-press) dataset by Derek Willis (University of Maryland, MIT license), which is collected daily. Each month is downloaded once, split per member, and kept locally; the last 12 months are searched by default (up to 36 with a date range). Results pass the same relevance, date and attribution checks as every other source and link to the original release on the member's .gov site. The live paths below still run to catch releases newer than the archive's last update.
 1. Public office WordPress APIs, advertised RSS/Atom with article-text hydration, linked news archives and public GET search forms. Query-based archive URLs and common congressional CMS article layouts are supported.
 2. Assigned committee sites resolved through official chamber directories when office results are sparse or blocked. An incidental mention alone does not qualify as an attributable committee statement.
 3. Brave Search candidate discovery, when configured, across official sites and a small explicit reputable publisher set in `lib/web-discovery.ts`. Supported news/interview pages are retrieved directly, publication dates checked, and speaker-attributed text extracted. Outbound reporting citations in office articles are also tried independently.
